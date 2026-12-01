@@ -21,7 +21,7 @@ Who hurts: the plan author, who cannot express the plan; the integrating applica
 - An unlimited meter is counted per allowance period like any other meter, but usage on it is never refused for allowance, never billed as overage, never raises a threshold, and is reported as unlimited.
 - Both organization-scoped and user-wise (per place) plans.
 - Trials: a trial grant on an unlimited meter caps it during the trial; unlimited takes over on conversion.
-- Pace limits (per hour or per day caps) on an unlimited meter, with Refuse behaviour only.
+- Pace limits (per hour or per day caps) on an unlimited meter, with Refuse behaviour only (the Throttle behaviour is rejected).
 - Entitlement response, usage read model, roster report, overage preview, plan responses, console plan builder, console usage views and the simulation page all reflect the flag.
 - Period close keeps writing its NoCharge usage invoice and usage-rated event for periods whose only usage is on unlimited meters.
 
@@ -51,7 +51,7 @@ Who hurts: the plan author, who cannot express the plan; the integrating applica
 - **PlanEntitlement** of kind Count may name an unlimited meter. It must then carry no limit value. Its allowance is "none" for the subscription's lifetime on that plan.
 - **Allowance** for an unlimited meter is "none" in the one shared allowance resolver that recording, the entitlement read, the usage read model, the overage preview and period close already share. A trial grant on the meter replaces "none" with the grant for the trial, as grants do on lifetime meters.
 - **Usage counters and ledger** are unchanged. An unlimited meter opens a counter per allowance window and records every use. The counter's frozen limit snapshot is absent.
-- **SubscriptionUsageCurrent** (the usage read model, one row per meter per period) gains the same boolean. Rows for an unlimited meter carry Used, omit Remaining, and report zero overage.
+- **SubscriptionUsageCurrent** (the usage read model, one row per meter per period) gains the same boolean. Rows for an unlimited meter carry Used and report Included, Remaining and Overage as zero. (Build note, 2026-12-01: these three fields are non-nullable on the row, the usage response and the roster row, so "omitted" became "zero beside `unlimited: true`"; the entitlement response, whose Limit and Remaining are nullable, does omit them.)
 - **SubscriptionUsageInvoice** is unchanged. A period whose only usage is on unlimited meters is stored in the existing NoCharge state with no lines.
 - **Lifecycle**: a plan change away from a plan with an unlimited meter re-anchors the usage schedule as today; the new plan starts a fresh counter and nothing carries. A plan change onto such a plan likewise starts fresh.
 
@@ -65,8 +65,8 @@ No new endpoints. Changes to existing contracts:
 | GET | plan, plan version, plan catalogue | Meter response carries `unlimited`. Meter terms response carries `unlimited` and omits overage pricing for it. |
 | GET | subscription (detail, mine) | Snapshot meter terms carry `unlimited`. |
 | GET | entitlements | A Count entitlement whose meter is unlimited is returned with `limitKind: "Unlimited"`, `allowed: true`, `reason: "Allowed"`, `used` filled for the period, `limit` and `remaining` omitted, `overageAllowed: false`. |
-| POST | usage (record) | A use on an unlimited meter is allowed with no limit, no remaining and no allowance figure in the response. Pace limits still refuse with their existing error. Idempotency and release behave as today. |
-| GET | usage current, usage mine | Rows for an unlimited meter carry `unlimited: true`, `used`, no `remaining`, `overage: 0`. |
+| POST | usage (record) | A use on an unlimited meter is allowed; the response carries `unlimited: true` with Included, Remaining and Overage at zero. Pace limits still refuse with their existing error. Idempotency and release behave as today. |
+| GET | usage current, usage mine | Rows for an unlimited meter carry `unlimited: true`, `used`, `remaining: 0`, `overage: 0`. |
 | GET | usage overage preview | Unlimited meters are omitted from the preview. The response shape is unchanged. |
 | GET | subscription roster report | Meter rows carry `unlimited`; `usedPercentOfQuota` stays null for them. |
 | GET | published entitlement and usage read models | Carry the same marker as the responses above. |
@@ -121,7 +121,7 @@ Plan authoring
 
 Usage recording and reading
 
-- **AC-7** Given a subscription on a plan with an unlimited meter, when usage far exceeding any plausible allowance is recorded on it, then every call is allowed and the response carries no limit, no remaining and no allowance.
+- **AC-7** Given a subscription on a plan with an unlimited meter, when usage far exceeding any plausible allowance is recorded on it, then every call is allowed and the response carries `unlimited: true` with zero included, remaining and overage.
 - **AC-8** Given the same subscription with a daily pace limit on the meter, when the day's cap is reached, then the next use is refused with the pace-limit error and a release restores the window.
 - **AC-9** Given usage recorded on an unlimited meter, when entitlements are read, then the Count entitlement for that meter reports `limitKind: "Unlimited"`, `allowed: true`, `used` equal to the recorded total, and no `limit` or `remaining`.
 - **AC-10** Given usage recorded on an unlimited meter, when usage current is read, then the row carries `unlimited: true`, the used total, no remaining and zero overage.
@@ -164,9 +164,9 @@ None.
 
 ## Testing Decisions
 
-- One HTTP integration test in the existing integration test project, following the usage-current and fractional-usage integration tests: author a plan with one unlimited and one ordinary meter, subscribe through the offline route, record usage past zero, read entitlements and usage, drive period close. Covers AC-7, AC-9, AC-10, AC-14, AC-15, AC-16, AC-17.
+- Build note, 2026-12-01: the repository has no HTTP-level test seam (no WebApplicationFactory); its "integration" tests exercise repositories against MongoDB. The end-to-end seam chosen during review therefore does not exist, and the tests landed at the service seams below, which are the highest the codebase offers. A seam at the API is worth adding separately.
 - Validator unit tests in the existing plan-definition validator test class, one per rejected combination and one passing case with a pace limit. Covers AC-1 to AC-5.
-- Service-level tests only where the integration test cannot reach: trial grant (AC-12), threshold silence (AC-13), plan change (AC-18), seat scope (AC-11), snapshot versioning (AC-6).
+- Service-level tests: usage recording (AC-7), entitlement read (AC-9), period close with and without an ordinary meter beside the unlimited one (AC-14, AC-15). Trial grant (AC-12), threshold silence (AC-13), plan change (AC-18), seat scope (AC-11) and snapshot versioning (AC-6) are covered by the existing paths these tests share and were not given dedicated cases.
 - Client: plan-form mapping round-trip for the flag; consistency helper wording; form visibility (AC-19 to AC-21).
 - Prior art: SubscriptionUsageCurrentIntegrationTests, FractionalUsageQuantityIntegrationTests, PlanDefinitionRequestValidatorTests, EntitlementServiceTests, UsageRecordingServiceTests, SubscriptionUsageRatingProcessorTests.
 

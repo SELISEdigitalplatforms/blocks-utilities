@@ -1,4 +1,4 @@
-using FluentAssertions;
+﻿using FluentAssertions;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Moq;
@@ -152,6 +152,55 @@ public sealed class SubscriptionUsageRatingProcessorTests
         screening.UsedQuantity.Should().Be(700);
         screening.OverageQuantity.Should().Be(200);
         screening.PlaceCount.Should().BeNull("the organization's own allowance is one pool");
+    }
+
+    /// <summary>Spec 010: counted, never priced; the ordinary meter beside it is rated as before.</summary>
+    [Fact]
+    public async Task An_unlimited_meter_produces_no_line_however_much_was_used()
+    {
+        var subscription = NewSubscription("sub-1");
+        subscription.Plan.Meters.Add(new PlanMeter
+        {
+            MeterKey = "signature",
+            Unlimited = true,
+            IncludedQuantity = 0,
+            OverageAllowed = false
+        });
+        _due = [subscription];
+        _usage
+            .Setup(repository => repository.ListCountersAsync(
+                TenantId, "sub-1", It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync([NewCounter("screening", 700), NewCounter("signature", 250_000)]);
+
+        await Processor().CloseDuePeriodsAsync(TenantId, CancellationToken.None);
+
+        _createdInvoice!.State.Should().Be(SubscriptionUsageInvoiceState.Pending);
+        _createdInvoice.TotalAmountMinor.Should().Be(2_000, "only screening's 200 overage at 10 is priced");
+        _createdInvoice.Lines.Should().ContainSingle(line => line.MeterKey == "screening");
+    }
+
+    [Fact]
+    public async Task A_period_whose_only_usage_is_unlimited_closes_as_no_charge()
+    {
+        var subscription = NewSubscription("sub-1");
+        subscription.Plan.Meters.Add(new PlanMeter
+        {
+            MeterKey = "signature",
+            Unlimited = true,
+            IncludedQuantity = 0,
+            OverageAllowed = false
+        });
+        _due = [subscription];
+        _usage
+            .Setup(repository => repository.ListCountersAsync(
+                TenantId, "sub-1", It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync([NewCounter("signature", 250_000)]);
+
+        await Processor().CloseDuePeriodsAsync(TenantId, CancellationToken.None);
+
+        _createdInvoice!.State.Should().Be(SubscriptionUsageInvoiceState.NoCharge);
+        _createdInvoice.Lines.Should().BeEmpty();
+        _createdInvoice.NextAttemptAtUtc.Should().BeNull();
     }
 
     [Fact]

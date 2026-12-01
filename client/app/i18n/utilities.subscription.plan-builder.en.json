@@ -268,6 +268,8 @@
   "STEP_PRICING_MODEL.TRIAL_MAX_HINT": "Most a trialing subscriber may hold. Units added during the trial up to this are free. Blank: the trial covers only what was bought at signup.",
   "STEP_PRICING_MODEL.TRIAL_MAX_OPTIONAL": "Trial max (optional)",
   "STEP_PRICING_MODEL.UNITS_FALLBACK": "units",
+  "STEP_PRICING_MODEL.UNLIMITED": "Unlimited — no included amount, never refused, never billed",
+  "STEP_PRICING_MODEL.UNLIMITED_HINT": "Usage is still counted per allowance period and pace limits still apply. Overage, rates, carry-forward and alerts do not apply and are cleared.",
   "STEP_PRICING_MODEL.UNIT_LABEL": "Unit label",
   "STEP_PRICING_MODEL.UNUSED_ALLOWANCE": "Unused allowance",
   "STEP_PRICING_MODEL.UNUSED_HINT": "Choose “Does not apply” for capacity that must remain consumed after renewal, or let it roll into the next period instead.",

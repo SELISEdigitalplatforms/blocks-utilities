@@ -198,6 +198,50 @@ public sealed class PlanDefinitionRequestValidator : AbstractValidator<PlanDefin
                         "than a quantity may be. Raise the meter's decimal places to allow it.")
                     .WithErrorCode("subscription_meter_quantity_scale_exceeded");
                 meter.RuleFor(definition => definition.ResetPolicy).IsInEnum();
+
+                // Spec 010. An unlimited meter has no allowance, so every setting defined relative
+                // to one is contradictory and refused rather than ignored, each under its own code
+                // so the plan builder can point at the field.
+                meter.RuleFor(definition => definition.IncludedQuantity)
+                    .Equal(0)
+                    .When(definition => definition.Unlimited)
+                    .WithMessage("An unlimited meter has no included quantity; send zero.")
+                    .WithErrorCode("subscription_unlimited_meter_quantity_invalid");
+                meter.RuleFor(definition => definition.OverageAllowed)
+                    .Equal(false)
+                    .When(definition => definition.Unlimited)
+                    .WithMessage("An unlimited meter has nothing to go over; overage cannot be allowed.")
+                    .WithErrorCode("subscription_unlimited_meter_overage_invalid");
+                meter.RuleFor(definition => definition.RateTables)
+                    .Empty()
+                    .When(definition => definition.Unlimited)
+                    .WithMessage("An unlimited meter is never billed; it cannot carry rate tables.")
+                    .WithErrorCode("subscription_unlimited_meter_rate_table_invalid");
+                meter.RuleFor(definition => definition.ThresholdPercents)
+                    .Empty()
+                    .When(definition => definition.Unlimited)
+                    .WithMessage("An unlimited meter has no allowance to take a percentage of.")
+                    .WithErrorCode("subscription_unlimited_meter_threshold_invalid");
+                meter.RuleFor(definition => definition.CarryForwardCap)
+                    .Null()
+                    .When(definition => definition.Unlimited)
+                    .WithMessage("An unlimited meter has nothing to carry forward.")
+                    .WithErrorCode("subscription_unlimited_meter_carry_forward_invalid");
+                meter.RuleFor(definition => definition.TopUp)
+                    .Must(topUp => topUp is not { Enabled: true })
+                    .When(definition => definition.Unlimited)
+                    .WithMessage("Credits cannot be bought for an unlimited meter; there is no shortfall to cover.")
+                    .WithErrorCode("subscription_unlimited_meter_top_up_invalid");
+                meter.RuleFor(definition => definition.ResetPolicy)
+                    .NotEqual(MeterResetPolicy.Never)
+                    .When(definition => definition.Unlimited)
+                    .WithMessage("An unlimited meter counts per period; lifetime capacity is a fixed amount.")
+                    .WithErrorCode("subscription_unlimited_meter_lifetime_invalid");
+                meter.RuleFor(definition => definition.SubLimits)
+                    .Must(limits => limits.TrueForAll(limit => limit.Behaviour == MeterSubLimitBehaviour.Refuse))
+                    .When(definition => definition.Unlimited)
+                    .WithMessage("A pace limit on an unlimited meter can only refuse; there is no allowance to throttle towards.")
+                    .WithErrorCode("subscription_unlimited_meter_sub_limit_invalid");
                 meter.RuleFor(definition => definition)
                     .Must(definition =>
                         definition.ResetPolicy != MeterResetPolicy.Never ||
@@ -242,12 +286,22 @@ public sealed class PlanDefinitionRequestValidator : AbstractValidator<PlanDefin
                 entitlement.RuleFor(definition => definition)
                     .Must(definition =>
                         definition.LimitKind != EntitlementLimitKind.Count ||
-                        (definition.Limit.HasValue &&
-                         !string.IsNullOrWhiteSpace(definition.MeterKey)))
-                    .WithName(nameof(PlanEntitlementRequest.Limit))
+                        !string.IsNullOrWhiteSpace(definition.MeterKey))
+                    .WithName(nameof(PlanEntitlementRequest.MeterKey))
                     .WithMessage(
-                        "A counted entitlement needs both a limit and the meter that draws it down.");
+                        "A counted entitlement needs the meter that draws it down.");
             });
+
+        // Spec 010. The limit lives on the entitlement, so whether one is required depends on
+        // the meter it names: required on a metered allowance, forbidden on an unlimited one,
+        // where the response reports the Unlimited kind and a figure would contradict it.
+        RuleFor(request => request)
+            .Must(EveryCountEntitlementLimitMatchesItsMeter)
+            .WithName(nameof(PlanDefinitionRequest.Entitlements))
+            .WithMessage(
+                "A counted entitlement needs a limit, unless its meter is unlimited, in which " +
+                "case it must not have one.")
+            .WithErrorCode("subscription_entitlement_limit_invalid");
 
         RuleFor(request => request)
             .Must(EveryEntitlementMeterExists)
@@ -507,6 +561,18 @@ public sealed class PlanDefinitionRequestValidator : AbstractValidator<PlanDefin
             return Array.TrueForAll(bounds, bound => bound > 0) &&
                    bounds.Zip(bounds.Skip(1)).All(pair => pair.Second > pair.First);
         });
+
+    private static bool EveryCountEntitlementLimitMatchesItsMeter(PlanDefinitionRequest request)
+    {
+        var unlimited = request.Meters
+            .Where(meter => meter.Unlimited)
+            .Select(meter => meter.MeterKey)
+            .ToHashSet(StringComparer.Ordinal);
+
+        return request.Entitlements.TrueForAll(entitlement =>
+            entitlement.LimitKind != EntitlementLimitKind.Count ||
+            entitlement.Limit.HasValue != unlimited.Contains(entitlement.MeterKey ?? string.Empty));
+    }
 
     private static bool EveryEntitlementMeterExists(PlanDefinitionRequest request)
     {

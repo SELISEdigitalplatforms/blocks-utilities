@@ -131,7 +131,9 @@ export const UsageMeterRow = ({
       const reporting = passed.filter((limit) => limit.behaviour !== "Refuse").map(describeLimit).join(" and ");
       const refusedByPace = !result.allowed && refusing !== "";
       const units = `${result.unitLabel}${result.included === 1 ? "" : "s"}`;
-      const recordedLine = result.overage
+      const recordedLine = result.unlimited
+        ? t("USAGE_METER_ROW.RECORDED_UNLIMITED", { used: result.used, units })
+        : result.overage
         ? t("USAGE_METER_ROW.RECORDED_WITH_OVERAGE", { used: result.used, included: result.included, units, remaining: result.remaining, overage: result.overage })
         : t("USAGE_METER_ROW.RECORDED", { used: result.used, included: result.included, units, remaining: result.remaining });
 
@@ -177,6 +179,9 @@ export const UsageMeterRow = ({
         : t("USAGE_METER_ROW.NO_ENTITLEMENT_GATES_THIS_METER");
     }
     const units = `${current.unitLabel || meter.unitLabel}${current.included === 1 ? "" : "s"}`;
+    if (current.unlimited) {
+      return t("USAGE_METER_ROW.USED_THIS_PERIOD_UNLIMITED", { used: current.used, units });
+    }
     if (current.overage) {
       return t("USAGE_METER_ROW.USED_THIS_PERIOD_OVER", { used: current.used, included: current.included, units, overage: current.overage });
     }

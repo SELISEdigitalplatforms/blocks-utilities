@@ -172,6 +172,7 @@ const meterSchema = () =>
   includedQuantity: z.coerce.number<number>().min(0, zod3Messages.numberMin(0)),
   carryForwardCap: z.coerce.number<number>().positive(zod3Messages.numberPositive).optional(),
   overageAllowed: z.boolean(),
+  unlimited: z.boolean().default(false),
   thresholdPercents: z.array(
     z
       .number()
@@ -730,6 +731,24 @@ export const buildSubscriptionPlanSchema = ({ requirePrice }: { requirePrice: bo
             message,
           }),
         );
+
+        // Spec 010. The builder clears these when Unlimited is ticked; this catches a draft that
+        // was edited around it, with the server's own refusal as the backstop.
+        if (
+          meter.unlimited &&
+          (meter.includedQuantity > 0 ||
+            meter.overageAllowed ||
+            meter.rateTables.length > 0 ||
+            meter.thresholdPercents.length > 0 ||
+            meter.carryForwardCap !== undefined ||
+            meter.resetPolicy === 1)
+        ) {
+          context.addIssue({
+            code: "custom",
+            path: ["meters", index, "unlimited"],
+            message: tSubscription("SUBSCRIPTION_PLAN_SCHEMA.UNLIMITED_CONFLICT"),
+          });
+        }
 
         if (meter.resetPolicy === 1 && (meter.overageAllowed || meter.rateTables.length > 0)) {
           context.addIssue({

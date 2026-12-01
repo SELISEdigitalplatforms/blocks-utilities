@@ -275,6 +275,7 @@ public sealed class UsageProjectionPublisher : IUsageProjectionPublisher
         PeriodEndUtc = period.EndUtc,
         Included = allowance,
         OverageAllowed = meter.OverageAllowed,
+        Unlimited = meter.Unlimited,
         SchemaVersion = SubscriptionUsageCurrent.CurrentSchemaVersion,
         UpdatedAtUtc = _time.GetUtcNow().UtcDateTime,
         ExpiresAtUtc = meter.ResetPolicy == MeterResetPolicy.Never
@@ -800,6 +801,7 @@ public sealed class UsageProjectionPublisher : IUsageProjectionPublisher
         Remaining = row.Remaining,
         Overage = row.Overage,
         OverageAllowed = row.OverageAllowed,
+        Unlimited = row.Unlimited,
         CounterVersion = row.CounterVersion,
         SubscriptionVersion = subscription.Version,
         SchemaVersion = SubscriptionUsageCurrent.CurrentSchemaVersion,
@@ -951,8 +953,9 @@ public sealed class UsageProjectionPublisher : IUsageProjectionPublisher
         // describe the same balance differently. Derived from the figures above and never from a
         // previous value of this document.
         Remaining = Math.Max(0, allowance - balance),
-        Overage = Math.Max(0, balance - allowance),
+        Overage = meter.Unlimited ? 0 : Math.Max(0, balance - allowance),
         OverageAllowed = meter.OverageAllowed,
+        Unlimited = meter.Unlimited,
         CounterVersion = counterVersion,
         SubscriptionVersion = subscription.Version,
         SchemaVersion = SubscriptionUsageCurrent.CurrentSchemaVersion,

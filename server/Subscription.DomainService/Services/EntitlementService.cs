@@ -344,6 +344,24 @@ public sealed class EntitlementService : IEntitlementService
             ? found
             : null;
 
+        // Spec 010. The meter has no allowance, so the only honest figure is what was used.
+        // Reported under the Unlimited kind the caller already handles for uncounted
+        // entitlements, rather than as a Count with limit zero, which reads as "nothing left".
+        if (entitlement.MeterKey is { Length: > 0 } unlimitedKey &&
+            subscription.Plan.Meters.Exists(meter =>
+                meter.Unlimited && string.Equals(meter.MeterKey, unlimitedKey, StringComparison.Ordinal)))
+        {
+            return new EntitlementResponse
+            {
+                Key = entitlement.Key,
+                Allowed = true,
+                Reason = nameof(EntitlementReason.Allowed),
+                LimitKind = nameof(EntitlementLimitKind.Unlimited),
+                Used = reading?.Balance ?? 0,
+                UnitLabel = entitlement.UnitLabel
+            };
+        }
+
         // A carried-forward window opened with more than the plan's own quantity, and usage will
         // enforce that larger figure. Reporting the declared limit here would tell a caller it had
         // run out while the usage call still permitted the action — the exact disagreement
