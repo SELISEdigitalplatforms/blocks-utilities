@@ -90,6 +90,16 @@ public enum SubscriptionWorkType
     PlanMeterRatesPropagation = 14,
 
     /// <summary>
+    /// Give every live subscriber on a plan a meter's current credit terms, after an operator saved
+    /// the plan with "apply credit changes to existing subscribers".
+    /// </summary>
+    /// <remarks>
+    /// The credit counterpart of <see cref="PlanMeterRatesPropagation"/>, with the same key shape and
+    /// the same reasons for running off the request. Reads the terms from the catalogue when it runs.
+    /// </remarks>
+    PlanCreditTermsPropagation = 15,
+
+    /// <summary>
     /// Re-read a charge that was accepted and applied, until its money is captured or it fails.
     /// </summary>
     /// <remarks>
@@ -98,5 +108,5 @@ public enum SubscriptionWorkType
     /// late. The work key names the payment and the check number; a pending payment schedules the
     /// next check itself.
     /// </remarks>
-    ChargeSettlementWatch = 15
+    ChargeSettlementWatch = 16
 }

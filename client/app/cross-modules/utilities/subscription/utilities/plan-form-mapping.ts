@@ -74,6 +74,7 @@ const toPlanDefinition = (values: CreateSubscriptionPlanFormValues) => ({
     carryForwardCap: meter.carryForwardCap,
     includedQuantity: meter.includedQuantity,
     overageAllowed: meter.overageAllowed,
+    unlimited: meter.unlimited,
     thresholdPercents: meter.thresholdPercents,
     rateTables: meter.rateTables.map((table) => ({
       currencyCode: table.currencyCode,
@@ -161,6 +162,7 @@ export const toUpdatePlanRequest = (
 ): UpdateSubscriptionPlanRequest => ({
   organizationId: organizationId ?? undefined,
   ...toPlanDefinition(values),
+  applyCreditTermsToExistingSubscribers: values.applyCreditTermsToExistingSubscribers === true,
 });
 
 /** Response enums arrive as names; the form and the request body both want the number. */
@@ -257,6 +259,7 @@ export const planToFormValues = (
     carryForwardCap: meter.carryForwardCap ?? undefined,
     includedQuantity: meter.includedQuantity,
     overageAllowed: meter.overageAllowed,
+    unlimited: meter.unlimited ?? false,
     thresholdPercents: meter.thresholdPercents ?? [],
     rateTables: (meter.rateTables ?? []).map((table) => ({
       currencyCode: table.currencyCode,

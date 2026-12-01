@@ -504,6 +504,9 @@ public sealed class SubscriptionRosterMeterResponse
 
     public bool OverageAllowed { get; init; }
 
+    /// <summary>No allowance: use is unlimited and never billed. Included, Remaining and Overage read 0.</summary>
+    public bool Unlimited { get; init; }
+
     public DateTime UpdatedAtUtc { get; init; }
 }
 

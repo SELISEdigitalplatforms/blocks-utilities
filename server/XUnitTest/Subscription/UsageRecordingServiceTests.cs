@@ -1,4 +1,4 @@
-using FluentAssertions;
+﻿using FluentAssertions;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Moq;
@@ -204,6 +204,29 @@ public sealed class UsageRecordingServiceTests
         result.Value!.Allowed.Should().BeTrue();
         result.Value.Overage.Should().Be(1);
         result.Value.Remaining.Should().Be(0);
+    }
+
+    /// <summary>Spec 010: no allowance means nothing to go over, so nothing is reported as overage.</summary>
+    [Fact]
+    public async Task An_unlimited_meter_accepts_an_enforced_use_past_zero_and_reports_no_overage()
+    {
+        _subscription.Plan.Meters[0].Unlimited = true;
+        _subscription.Plan.Meters[0].IncludedQuantity = 0;
+        _subscription.Plan.Meters[0].OverageAllowed = false;
+        _subscription.Plan.Meters[0].ThresholdPercents = [];
+        _balance = 100_000;
+
+        var request = NewRequest("usage-1");
+        request.Enforce = true;
+
+        var result = await Service().RecordAsync(request, "corr-1", CancellationToken.None);
+
+        result.Value!.Allowed.Should().BeTrue();
+        result.Value.Used.Should().Be(100_001);
+        result.Value.Included.Should().Be(0);
+        result.Value.Remaining.Should().Be(0);
+        result.Value.Overage.Should().Be(0, "an unlimited meter has no allowance to exceed");
+        _ledger.Should().ContainSingle("nothing was refused, so nothing was reversed");
     }
 
     [Fact]

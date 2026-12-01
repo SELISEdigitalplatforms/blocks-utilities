@@ -19,6 +19,7 @@ export interface MeterConsistencyInput {
   unitLabel: string;
   includedQuantity: number;
   overageAllowed: boolean;
+  unlimited?: boolean;
 }
 
 const plural = (count: number, unitLabel: string) =>
@@ -45,6 +46,13 @@ export const describeEntitlementMeterMismatch = (
 
   if (!meter) {
     return null;
+  }
+
+  // Nothing to compare a limit against; the server refuses a limit on such an entitlement.
+  if (meter.unlimited) {
+    return tSubscription("PLAN_CONSISTENCY.UNLIMITED_METER_LIMIT_IGNORED", {
+      limit: plural(entitlement.limit, meter.unitLabel || tSubscription("PLAN_CONSISTENCY.UNIT_FALLBACK")),
+    });
   }
 
   const limit = entitlement.limit;

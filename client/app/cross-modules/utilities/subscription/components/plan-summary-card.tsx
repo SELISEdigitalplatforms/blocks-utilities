@@ -50,6 +50,7 @@ export interface PlanSummaryData {
     resetPolicy?: number | string;
     carryForwardCap?: number | null;
     overageAllowed: boolean;
+    unlimited?: boolean;
     /** Drives whether overage is described as billed or given away. */
     rateTables?: { currencyCode: string }[];
     /** Every pace limit, as a stored plan reports them. Empty or absent when there are none. */

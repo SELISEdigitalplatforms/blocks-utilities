@@ -1,4 +1,4 @@
-using System.Reflection;
+﻿using System.Reflection;
 using FluentAssertions;
 using Microsoft.Extensions.Options;
 using Moq;
@@ -258,6 +258,27 @@ public sealed class EntitlementServiceTests
         entitlement.Allowed.Should().BeTrue();
         entitlement.OverageAllowed.Should().BeTrue();
         entitlement.Remaining.Should().Be(0, "remaining is what is left before overage starts");
+    }
+
+    /// <summary>Spec 010: reported under the kind the caller already handles, never as a Count at zero.</summary>
+    [Fact]
+    public async Task A_counted_entitlement_on_an_unlimited_meter_reports_unlimited_with_what_was_used()
+    {
+        _subscription!.Plan.Meters[0].Unlimited = true;
+        _subscription.Plan.Meters[0].IncludedQuantity = 0;
+        _subscription.Plan.Entitlements[0].Limit = null;
+        _balance = 9_000;
+
+        var result = await Service().GetAsync(false, null, "corr-1", CancellationToken.None);
+
+        var entitlement = result.Value!.Entitlements.Single();
+        entitlement.Allowed.Should().BeTrue();
+        entitlement.Reason.Should().Be("Allowed");
+        entitlement.LimitKind.Should().Be("Unlimited");
+        entitlement.Used.Should().Be(9_000);
+        entitlement.Limit.Should().BeNull();
+        entitlement.Remaining.Should().BeNull();
+        entitlement.OverageAllowed.Should().BeFalse();
     }
 
     /// <summary>

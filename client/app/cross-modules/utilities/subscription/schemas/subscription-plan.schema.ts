@@ -172,6 +172,7 @@ const meterSchema = () =>
   includedQuantity: z.coerce.number<number>().min(0, zod3Messages.numberMin(0)),
   carryForwardCap: z.coerce.number<number>().positive(zod3Messages.numberPositive).optional(),
   overageAllowed: z.boolean(),
+  unlimited: z.boolean().default(false),
   thresholdPercents: z.array(
     z
       .number()
@@ -579,6 +580,8 @@ export const buildSubscriptionPlanSchema = ({ requirePrice }: { requirePrice: bo
       entitlements: z.array(entitlementSchema()),
       trialGrants: z.array(trialGrantSchema()),
       meterCredits: z.array(meterCreditSchema()).default([]),
+      /** Editing only: push changed credit terms to subscribers already on the plan. */
+      applyCreditTermsToExistingSubscribers: z.boolean().default(false),
       prices: z.array(subscriptionPriceFieldsSchema()),
     })
     .superRefine((plan, context) => {
@@ -728,6 +731,24 @@ export const buildSubscriptionPlanSchema = ({ requirePrice }: { requirePrice: bo
             message,
           }),
         );
+
+        // Spec 010. The builder clears these when Unlimited is ticked; this catches a draft that
+        // was edited around it, with the server's own refusal as the backstop.
+        if (
+          meter.unlimited &&
+          (meter.includedQuantity > 0 ||
+            meter.overageAllowed ||
+            meter.rateTables.length > 0 ||
+            meter.thresholdPercents.length > 0 ||
+            meter.carryForwardCap !== undefined ||
+            meter.resetPolicy === 1)
+        ) {
+          context.addIssue({
+            code: "custom",
+            path: ["meters", index, "unlimited"],
+            message: tSubscription("SUBSCRIPTION_PLAN_SCHEMA.UNLIMITED_CONFLICT"),
+          });
+        }
 
         if (meter.resetPolicy === 1 && (meter.overageAllowed || meter.rateTables.length > 0)) {
           context.addIssue({
@@ -971,6 +992,7 @@ export const defaultSubscriptionPlanFormValues: CreateSubscriptionPlanFormValues
   entitlements: [],
   trialGrants: [],
   meterCredits: [],
+  applyCreditTermsToExistingSubscribers: false,
   // One empty row, not none: a plan needs a price, and an admin who never notices the section is
   // the one who ends up with a plan nobody can subscribe to.
   prices: [defaultSubscriptionPriceFormValues],

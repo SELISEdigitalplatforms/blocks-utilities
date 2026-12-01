@@ -79,6 +79,19 @@ describe("planToFormValues", () => {
     expect(values.entitlements[0].limitKind).toBe(1);
   });
 
+  it("round-trips the unlimited flag and reads an older plan without it as not unlimited (spec 010)", () => {
+    const plan = storedPlan();
+    plan.meters[0] = { ...plan.meters[0], unlimited: true, includedQuantity: 0, overageAllowed: false, rateTables: [], thresholdPercents: [] };
+
+    const values = planToFormValues(plan);
+    expect(values.meters[0].unlimited).toBe(true);
+    expect(toUpdatePlanRequest(values).meters[0].unlimited).toBe(true);
+
+    const legacy = storedPlan();
+    delete legacy.meters[0].unlimited;
+    expect(planToFormValues(legacy).meters[0].unlimited).toBe(false);
+  });
+
   it("maps a never-reset response to the numeric request enum", () => {
     const plan = storedPlan();
     plan.meters[0] = {
@@ -167,6 +180,16 @@ describe("planToFormValues", () => {
 });
 
 describe("toUpdatePlanRequest", () => {
+  it("pushes credit changes to existing subscribers only when the box is ticked", () => {
+    const values = planToFormValues(storedPlan());
+
+    expect(toUpdatePlanRequest(values, "org-1").applyCreditTermsToExistingSubscribers).toBe(false);
+    expect(
+      toUpdatePlanRequest({ ...values, applyCreditTermsToExistingSubscribers: true }, "org-1")
+        .applyCreditTermsToExistingSubscribers,
+    ).toBe(true);
+  });
+
   it("names the plan's own organization so the server can find it", () => {
     const request = toUpdatePlanRequest(planToFormValues(storedPlan()), "org-1");
 
