@@ -1,4 +1,4 @@
-using FluentAssertions;
+﻿using FluentAssertions;
 using Subscription.DomainService.Entities;
 using Subscription.DomainService.Enums;
 using Subscription.DomainService.Requests;
@@ -538,6 +538,146 @@ public sealed class PlanDefinitionRequestValidatorTests
                 UnitLabel = "screening",
                 IncludedQuantity = 100,
                 ResetPolicy = MeterResetPolicy.Periodic,
+                OverageAllowed = false
+            }
+        ]
+    };
+
+    // ------------------------------------------------------------ unlimited (spec 010)
+
+    [Fact]
+    public async Task An_unlimited_meter_with_nothing_relative_to_an_allowance_is_valid()
+    {
+        var request = RequestWithUnlimitedMeter();
+        request.Meters[0].SubLimits =
+        [
+            new PlanMeterSubLimitRequest { Window = UsageWindow.Day, Quantity = 1_000 }
+        ];
+
+        var result = await new PlanDefinitionRequestValidator().ValidateAsync(request);
+
+        result.IsValid.Should().BeTrue(string.Join("; ", result.Errors.Select(error => error.ErrorMessage)));
+    }
+
+    [Theory]
+    [InlineData("quantity")]
+    [InlineData("overage")]
+    [InlineData("rate_table")]
+    [InlineData("threshold")]
+    [InlineData("carry_forward")]
+    [InlineData("top_up")]
+    [InlineData("lifetime")]
+    [InlineData("sub_limit")]
+    public async Task An_unlimited_meter_refuses_every_setting_defined_relative_to_an_allowance(string setting)
+    {
+        var request = RequestWithUnlimitedMeter();
+        var meter = request.Meters[0];
+
+        switch (setting)
+        {
+            case "quantity": meter.IncludedQuantity = 10; break;
+            case "overage": meter.OverageAllowed = true; break;
+            case "rate_table":
+                meter.RateTables =
+                [
+                    new MeterRateTableRequest
+                    {
+                        CurrencyCode = "CHF",
+                        Tiers = [new MeterTierRequest { UpToQuantity = null, UnitAmountMinor = 10 }]
+                    }
+                ];
+                break;
+            case "threshold": meter.ThresholdPercents = [80]; break;
+            case "carry_forward":
+                meter.ResetPolicy = MeterResetPolicy.CarryForward;
+                meter.CarryForwardCap = 10;
+                break;
+            case "top_up":
+                meter.TopUp = new MeterTopUpRequest
+                {
+                    Enabled = true,
+                    UnitPrices = [new MeterTopUpPriceRequest { CurrencyCode = "CHF", UnitAmountMinor = 100 }],
+                    MinQuantity = 1,
+                    MaxQuantity = 10
+                };
+                break;
+            case "lifetime": meter.ResetPolicy = MeterResetPolicy.Never; break;
+            case "sub_limit":
+                meter.SubLimits =
+                [
+                    new PlanMeterSubLimitRequest
+                    {
+                        Window = UsageWindow.Day,
+                        Quantity = 10,
+                        Behaviour = MeterSubLimitBehaviour.Throttle
+                    }
+                ];
+                break;
+        }
+
+        var result = await new PlanDefinitionRequestValidator().ValidateAsync(request);
+
+        result.Errors.Should().Contain(error =>
+            error.ErrorCode == $"subscription_unlimited_meter_{setting}_invalid");
+    }
+
+    [Fact]
+    public async Task A_counted_entitlement_on_an_unlimited_meter_carries_no_limit()
+    {
+        var request = RequestWithUnlimitedMeter();
+        request.Entitlements =
+        [
+            new PlanEntitlementRequest
+            {
+                Key = "signing",
+                LimitKind = EntitlementLimitKind.Count,
+                MeterKey = "signature"
+            }
+        ];
+
+        (await new PlanDefinitionRequestValidator().ValidateAsync(request)).IsValid.Should().BeTrue();
+
+        request.Entitlements[0].Limit = 100;
+
+        var result = await new PlanDefinitionRequestValidator().ValidateAsync(request);
+
+        result.Errors.Should().Contain(error =>
+            error.ErrorCode == "subscription_entitlement_limit_invalid");
+    }
+
+    [Fact]
+    public async Task A_counted_entitlement_on_a_metered_allowance_still_needs_its_limit()
+    {
+        var request = RequestWithUnlimitedMeter();
+        request.Meters[0].Unlimited = false;
+        request.Entitlements =
+        [
+            new PlanEntitlementRequest
+            {
+                Key = "signing",
+                LimitKind = EntitlementLimitKind.Count,
+                MeterKey = "signature"
+            }
+        ];
+
+        var result = await new PlanDefinitionRequestValidator().ValidateAsync(request);
+
+        result.Errors.Should().Contain(error =>
+            error.ErrorCode == "subscription_entitlement_limit_invalid");
+    }
+
+    private static UpdatePlanRequest RequestWithUnlimitedMeter() => new()
+    {
+        DisplayName = "Enterprise",
+        Meters =
+        [
+            new PlanMeterRequest
+            {
+                MeterKey = "signature",
+                DisplayName = "Signature",
+                UnitLabel = "signature",
+                Unlimited = true,
+                IncludedQuantity = 0,
                 OverageAllowed = false
             }
         ]

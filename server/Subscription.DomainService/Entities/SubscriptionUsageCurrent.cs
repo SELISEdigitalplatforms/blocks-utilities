@@ -168,6 +168,9 @@ public sealed class SubscriptionUsageCurrent
     /// </summary>
     public bool OverageAllowed { get; set; }
 
+    /// <summary>No allowance: use is unlimited and never billed. Included, Remaining and Overage read 0.</summary>
+    public bool Unlimited { get; set; }
+
     /// <summary>
     /// The counter's <c>AppliedRecordCount</c> at the moment this was published.
     /// </summary>

@@ -22,6 +22,10 @@ const describeAllowance = (
   usageInterval: string,
   usageIntervalCount: number,
 ): string => {
+  if (meter.unlimited) {
+    return tStatic(UTILITIES_SUBSCRIPTION_SIMULATION_MODULE, "OVERAGE_TERMS_SECTION.ALLOWANCE_UNLIMITED", { unit: meter.unitLabel });
+  }
+
   const included = tStatic(UTILITIES_SUBSCRIPTION_SIMULATION_MODULE, "OVERAGE_TERMS_SECTION.INCLUDED", {
     count: meter.includedQuantity,
     quantity: meter.includedQuantity.toLocaleString(),
@@ -126,7 +130,7 @@ const MeterTermsRow = ({
         <p className="text-sm font-medium">{meter.displayName}</p>
         <p className="text-xs text-muted-foreground">
           {describeTrialAwareAllowance(meter, usageInterval, usageIntervalCount)}{" "}
-          {!meter.overageAllowed && (
+          {!meter.overageAllowed && !meter.unlimited && (
             <span className="inline-flex items-center gap-1">
               <Ban className="h-3 w-3" />
               {t("OVERAGE_TERMS_SECTION.ADDITIONAL_USAGE_IS_BLOCKED")}

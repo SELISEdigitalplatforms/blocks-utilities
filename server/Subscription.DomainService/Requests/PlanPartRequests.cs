@@ -73,6 +73,12 @@ public sealed class PlanMeterRequest
 
     public bool OverageAllowed { get; set; } = true;
 
+    /// <summary>
+    /// No allowance: unlimited use, never billed. Requires included quantity zero, no overage, no
+    /// rate tables, no thresholds, no carry cap, no top-up, and a resetting policy.
+    /// </summary>
+    public bool Unlimited { get; set; }
+
     /// <summary>Percentages of the allowance that raise an event the first time they are crossed.</summary>
     public List<int> ThresholdPercents { get; set; } = [];
 

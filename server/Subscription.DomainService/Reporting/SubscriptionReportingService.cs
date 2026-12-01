@@ -1048,6 +1048,7 @@ public sealed class SubscriptionReportingService : ISubscriptionReportingService
                 ? Math.Round(current.Used * 100m / current.Included, 2)
                 : null,
             OverageAllowed = current.OverageAllowed,
+            Unlimited = current.Unlimited,
             UpdatedAtUtc = current.UpdatedAtUtc
         };
 

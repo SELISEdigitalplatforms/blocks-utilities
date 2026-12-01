@@ -53,6 +53,7 @@ internal static class SubscriptionSnapshotBuilder
                     IncludedQuantity = meter.IncludedQuantity,
                     CarryForwardCap = meter.CarryForwardCap,
                     OverageAllowed = meter.OverageAllowed,
+                    Unlimited = meter.Unlimited,
                     // The pace is snapshotted like the amount. A plan tightened later must not
                     // start refusing a subscriber who bought it looser.
                     // Through EffectiveSubLimits, so a plan stored with the legacy single pace

@@ -76,6 +76,7 @@ export const StepUsageLimits = () => {
                   unitLabel: meter.unitLabel ?? "",
                   includedQuantity: meter.includedQuantity ?? 0,
                   overageAllowed: meter.overageAllowed ?? false,
+                  unlimited: meter.unlimited ?? false,
                 })),
               )
             : null;

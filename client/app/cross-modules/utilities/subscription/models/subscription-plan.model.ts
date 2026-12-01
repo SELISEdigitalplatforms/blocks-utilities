@@ -180,6 +180,8 @@ export interface PlanMeter {
   carryForwardCap?: number | null;
   includedQuantity: number;
   overageAllowed: boolean;
+  /** No allowance at all: counted, never refused, never billed (spec 010). Absent on older plans. */
+  unlimited?: boolean;
   thresholdPercents: number[];
   /**
    * Empty when overage cannot be priced. Optional rather than required because a plan stored
@@ -400,6 +402,7 @@ export interface CreatePlanMeterRequest {
   carryForwardCap?: number;
   includedQuantity: number;
   overageAllowed: boolean;
+  unlimited: boolean;
   thresholdPercents: number[];
   rateTables: {
     currencyCode: string;

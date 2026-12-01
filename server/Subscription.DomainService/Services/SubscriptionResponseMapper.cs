@@ -195,6 +195,7 @@ public sealed class SubscriptionResponseMapper : ISubscriptionResponseMapper
         ResetPolicy = meter.ResetPolicy.ToString(),
         CarryForwardCap = meter.CarryForwardCap,
         OverageAllowed = meter.OverageAllowed,
+        Unlimited = meter.Unlimited,
         OveragePricing = meter.OverageAllowed
             ? ResolveOveragePricing(meter, subscription.CurrencyCode)
             : null,

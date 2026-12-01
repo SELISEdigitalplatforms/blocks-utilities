@@ -59,6 +59,19 @@ public sealed class PlanMeter
     public bool OverageAllowed { get; set; } = true;
 
     /// <summary>
+    /// No allowance at all: every use is accepted, nothing is billed as overage, no threshold
+    /// fires. Spec 010. Counted per window like any meter; pace limits still apply.
+    /// </summary>
+    /// <remarks>
+    /// Absent on every meter authored before this, so it deserializes to false and changes nothing.
+    /// Stored beside, not instead of, <see cref="IncludedQuantity"/>, which is zero on such a meter.
+    /// </remarks>
+    public bool Unlimited { get; set; }
+
+    /// <summary>Whether a use past the allowance is accepted: billed as overage, or unlimited.</summary>
+    public bool PermitsBeyondAllowance => OverageAllowed || Unlimited;
+
+    /// <summary>
     /// Every cap on how fast this meter may be spent. Empty when only the period's allowance
     /// applies.
     /// </summary>
