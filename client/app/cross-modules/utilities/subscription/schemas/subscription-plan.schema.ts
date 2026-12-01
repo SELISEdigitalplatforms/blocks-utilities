@@ -484,12 +484,10 @@ const entitlementSchema = () =>
       .optional(),
   })
   .refine(
-    (entitlement) =>
-      entitlement.limitKind !== 1 ||
-      (entitlement.limit !== undefined && Boolean(entitlement.meterKey)),
+    (entitlement) => entitlement.limitKind !== 1 || Boolean(entitlement.meterKey),
     {
-      message: tSubscription("SUBSCRIPTION_PLAN_SCHEMA.ENTITLEMENT_NEEDS_LIMIT_AND_METER"),
-      path: ["limit"],
+      message: tSubscription("SUBSCRIPTION_PLAN_SCHEMA.ENTITLEMENT_NEEDS_METER"),
+      path: ["meterKey"],
     },
   );
 
@@ -766,6 +764,24 @@ export const buildSubscriptionPlanSchema = ({ requirePrice }: { requirePrice: bo
             code: "custom",
             path: ["entitlements", index, "meterKey"],
             message: tSubscription("SUBSCRIPTION_PLAN_SCHEMA.METER_NOT_DEFINED"),
+          });
+        }
+
+        // Spec 010. Whether a counted entitlement needs a limit depends on its meter: required on
+        // a metered allowance, forbidden on an unlimited one.
+        const drawsOnUnlimited =
+          entitlement.limitKind === 1 &&
+          plan.meters.some((candidate) => candidate.meterKey === entitlement.meterKey && candidate.unlimited);
+
+        if (entitlement.limitKind === 1 && (entitlement.limit === undefined) !== drawsOnUnlimited) {
+          context.addIssue({
+            code: "custom",
+            path: ["entitlements", index, "limit"],
+            message: tSubscription(
+              drawsOnUnlimited
+                ? "SUBSCRIPTION_PLAN_SCHEMA.ENTITLEMENT_UNLIMITED_NO_LIMIT"
+                : "SUBSCRIPTION_PLAN_SCHEMA.ENTITLEMENT_NEEDS_LIMIT",
+            ),
           });
         }
 

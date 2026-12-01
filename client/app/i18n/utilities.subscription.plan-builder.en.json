@@ -312,6 +312,7 @@
   "STEP_USAGE_LIMITS.OVERRIDE": "Override",
   "STEP_USAGE_LIMITS.TITLE": "What the plan grants",
   "STEP_USAGE_LIMITS.USE_METER_ALLOWANCE": "Use meter allowance",
+  "STEP_USAGE_LIMITS.UNLIMITED": "Unlimited",
   "THRESHOLD_CHIP_INPUT.CUSTOM_PLACEHOLDER": "Custom %",
   "THRESHOLD_CHIP_INPUT.PRESS_ENTER": "Press Enter to add",
   "THRESHOLD_CHIP_INPUT.REMOVE": "Remove {{percent}}%"

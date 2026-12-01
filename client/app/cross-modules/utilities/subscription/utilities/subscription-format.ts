@@ -251,7 +251,12 @@ export const formatEntitlementLimit = (entitlement: {
     return tSubscription("SUBSCRIPTION_FORMAT.LIMIT_GRANTED");
   }
 
-  const limit = (entitlement.limit ?? 0).toLocaleString();
+  // A counted entitlement drawing on an unlimited meter carries no limit (spec 010).
+  if (entitlement.limit === null) {
+    return tSubscription("SUBSCRIPTION_FORMAT.LIMIT_UNLIMITED");
+  }
+
+  const limit = entitlement.limit.toLocaleString();
 
   return entitlement.unitLabel
     ? tSubscription("SUBSCRIPTION_FORMAT.LIMIT_UP_TO_UNIT", { limit, unit: entitlement.unitLabel })

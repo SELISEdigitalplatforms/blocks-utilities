@@ -208,6 +208,33 @@ describe("createSubscriptionPlanSchema", () => {
     expect(result.success).toBe(false);
   });
 
+  it("requires no limit, and refuses one, on a counted entitlement drawing an unlimited meter (spec 010)", () => {
+    const unlimitedMeter = {
+      meterKey: "signature",
+      displayName: "Signatures",
+      unitLabel: "signature",
+      aggregation: 0,
+      includedQuantity: 0,
+      overageAllowed: false,
+      unlimited: true,
+      thresholdPercents: [],
+      rateTables: [],
+    };
+    const withLimit = createSubscriptionPlanSchema().safeParse({
+      ...validPlan,
+      meters: [unlimitedMeter],
+      entitlements: [{ key: "signing", limitKind: 1, limit: 0, meterKey: "signature" }],
+    });
+    const withoutLimit = createSubscriptionPlanSchema().safeParse({
+      ...validPlan,
+      meters: [unlimitedMeter],
+      entitlements: [{ key: "signing", limitKind: 1, meterKey: "signature" }],
+    });
+
+    expect(withLimit.success).toBe(false);
+    expect(withoutLimit.success).toBe(true);
+  });
+
   it("accepts a counted entitlement that names an existing meter and limit", () => {
     const result = createSubscriptionPlanSchema().safeParse({
       ...validPlan,
