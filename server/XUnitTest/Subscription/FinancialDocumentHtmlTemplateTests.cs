@@ -639,6 +639,17 @@ public sealed class FinancialDocumentHtmlTemplateTests
     }
 
     [Fact]
+    public void The_customer_number_is_the_first_fact_and_an_older_document_without_one_prints_no_row()
+    {
+        Render(document => document.Subscriber.CustomerNumber = "AML-TIE-0042")
+            .Should().Contain(
+                "<tr><th>Customer number</th><td>AML-TIE-0042</td></tr>" +
+                "<tr><th>Currency</th><td>CHF</td></tr>");
+
+        Render().Should().NotContain("Customer number");
+    }
+
+    [Fact]
     public void The_acting_person_is_not_printed_among_the_facts()
     {
         // Issue #854: the row printed a user id beside the customer's own name and read as a second,
