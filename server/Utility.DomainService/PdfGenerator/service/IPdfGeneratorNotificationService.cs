@@ -30,6 +30,12 @@
         /// ingestion and conversion results and a receiver has to be able to tell them apart.
         /// </summary>
         Task NotifyValidatePdfSignaturesEvent(bool success, string fileId, string messageCoRelationId, string? userId, string? projectKey);
+
+        /// <summary>
+        /// Notifies the requesting user that one hash-signing request finished (spec 011). Outcome
+        /// only: the signatures are read from the status endpoint, never carried on the bus.
+        /// </summary>
+        Task NotifySignPdfHashesEvent(bool success, string requestId, string? errorCode, string messageCoRelationId, string? userId, string? projectKey);
     }
 }
 
