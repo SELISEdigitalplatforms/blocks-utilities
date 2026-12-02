@@ -57,6 +57,18 @@ namespace Utility.DomainService.PdfHashSigning.service
             var context = BlocksContext.GetContext();
             var tenantId = context?.TenantId ?? string.Empty;
             var userId = context?.UserId;
+
+            // A caller signs only as itself: the signer email is the token's email, nothing else.
+            var callerEmail = context?.Email?.Trim();
+            if (string.IsNullOrEmpty(callerEmail) || !string.Equals(callerEmail, request.SignerEmail.Trim(), StringComparison.OrdinalIgnoreCase))
+            {
+                return PdfIngestionResult<SignPdfHashesResponse>.Failure(
+                    PdfIngestionFailureKind.Forbidden,
+                    "pdf_hash_signing_signer_mismatch",
+                    "signerEmail must be the email of the signed-in caller.",
+                    correlationId);
+            }
+
             var now = _timeProvider.GetUtcNow().UtcDateTime;
 
             var job = new PdfHashSigningJob

@@ -12,7 +12,7 @@ using Utility.DomainService.PdfIngestion;
 namespace XUnitTest.PdfHashSigning;
 
 /// <remarks>Spec 011 at the accept and status seam: AC-8, AC-13, AC-14 (fresh run), AC-16 (shape).</remarks>
-public sealed class PdfHashSigningServiceTests
+public sealed class PdfHashSigningServiceTests : IDisposable
 {
     private static readonly string GoodHash = Convert.ToBase64String(Enumerable.Repeat((byte)7, 32).ToArray());
     private readonly Mock<IMessageClient> _messageClient = new();
@@ -28,6 +28,38 @@ public sealed class PdfHashSigningServiceTests
         _messageClient.Setup(x => x.SendToConsumerAsync(It.IsAny<ConsumerMessage<SignPdfHashesEvent>>()))
             .Callback<ConsumerMessage<SignPdfHashesEvent>>(m => _published.Add(m.Payload)).Returns(Task.CompletedTask);
         _service = new PdfHashSigningService(NullLogger<PdfHashSigningService>.Instance, _messageClient.Object, _repository.Object, new FixedTimeProvider(TestChain.Now));
+        SetCaller("Ada@Example.org");
+    }
+
+    public void Dispose() => BlocksContext.SetContext(null);
+
+    private static void SetCaller(string? email) => BlocksContext.SetContext(BlocksContext.Create(
+        "tenant-1", null, "user-1", true, null, "org-1",
+        DateTime.UtcNow.AddHours(1), email, null, null, null, null, null, null));
+
+    [Fact] // the caller signs only as itself
+    public async Task A_signer_email_other_than_the_callers_is_forbidden_and_queues_nothing()
+    {
+        SetCaller("grace@example.org");
+
+        var result = await _service.RequestSigningAsync(Request(("d1", GoodHash)), "corr");
+
+        result.IsSuccess.Should().BeFalse();
+        result.FailureKind.Should().Be(PdfIngestionFailureKind.Forbidden);
+        result.ErrorCode.Should().Be("pdf_hash_signing_signer_mismatch");
+        _saved.Should().BeEmpty();
+        _published.Should().BeEmpty();
+    }
+
+    [Fact] // a token without an email (client credentials) cannot sign
+    public async Task A_caller_without_an_email_is_forbidden()
+    {
+        SetCaller(null);
+
+        var result = await _service.RequestSigningAsync(Request(("d1", GoodHash)), "corr");
+
+        result.FailureKind.Should().Be(PdfIngestionFailureKind.Forbidden);
+        _saved.Should().BeEmpty();
     }
 
     private static SignPdfHashesRequest Request(params (string Id, string Hash)[] documents) => new()
