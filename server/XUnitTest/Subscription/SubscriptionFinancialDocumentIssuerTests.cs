@@ -134,6 +134,79 @@ public sealed class SubscriptionFinancialDocumentIssuerTests
     }
 
     [Fact]
+    public async Task The_first_document_gives_the_organization_a_customer_number_from_the_merchant_and_plan_family()
+    {
+        Subscribed(subscription => subscription.Plan.FamilyCode = "tier");
+        SettledRenewal();
+        _merchants
+            .Setup(merchants => merchants.ResolveAsync(TenantId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new FinancialDocumentMerchant { LegalName = "SELISE Group AG", DisplayName = "AmLora" });
+        _numbers
+            .Setup(numbers => numbers.AllocateCustomerNumberAsync(
+                TenantId, "AmLora", "tier", It.IsAny<CancellationToken>()))
+            .ReturnsAsync("AML-TIE-0001");
+        _profiles
+            .Setup(profiles => profiles.ClaimCustomerNumberAsync(
+                TenantId, OrganizationId, "AML-TIE-0001", It.IsAny<CancellationToken>()))
+            .ReturnsAsync("AML-TIE-0001");
+
+        var document = await Issuer().IssueDocumentForPaymentAsync(
+            TenantId, "pay-1", "corr-1", CancellationToken.None);
+
+        document!.Subscriber.CustomerNumber.Should().Be("AML-TIE-0001");
+        _profiles.Verify(
+            profiles => profiles.ClaimCustomerNumberAsync(
+                TenantId, OrganizationId, "AML-TIE-0001", It.IsAny<CancellationToken>()),
+            Times.Once);
+    }
+
+    [Fact]
+    public async Task A_numbered_organization_keeps_its_number_whatever_the_document_is_for()
+    {
+        Subscribed();
+        SettledRenewal();
+        _profiles
+            .Setup(profiles => profiles.GetAsync(TenantId, OrganizationId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new SubscriptionBillingProfile
+            {
+                TenantId = TenantId,
+                OrganizationId = OrganizationId,
+                LegalName = "Northwind Trading AG",
+                CustomerNumber = "AML-STA-0007"
+            });
+
+        var document = await Issuer().IssueDocumentForPaymentAsync(
+            TenantId, "pay-1", "corr-1", CancellationToken.None);
+
+        document!.Subscriber.CustomerNumber.Should().Be("AML-STA-0007");
+        _numbers.Verify(
+            numbers => numbers.AllocateCustomerNumberAsync(
+                It.IsAny<string>(), It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()),
+            Times.Never);
+    }
+
+    [Fact]
+    public async Task A_customer_numbered_by_another_worker_first_gets_that_number_not_this_ones()
+    {
+        Subscribed();
+        SettledRenewal();
+        _numbers
+            .Setup(numbers => numbers.AllocateCustomerNumberAsync(
+                TenantId, It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync("CUS-PRO-0002");
+        _profiles
+            .Setup(profiles => profiles.ClaimCustomerNumberAsync(
+                TenantId, OrganizationId, "CUS-PRO-0002", It.IsAny<CancellationToken>()))
+            .ReturnsAsync("CUS-PRO-0001");
+
+        var document = await Issuer().IssueDocumentForPaymentAsync(
+            TenantId, "pay-1", "corr-1", CancellationToken.None);
+
+        document!.Subscriber.CustomerNumber.Should().Be("CUS-PRO-0001",
+            because: "the profile's number wins over the candidate that lost the race");
+    }
+
+    [Fact]
     public async Task A_settled_renewal_becomes_an_invoice_carrying_the_breakdown_it_was_charged_on()
     {
         Subscribed();

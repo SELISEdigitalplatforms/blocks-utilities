@@ -218,6 +218,7 @@ public sealed class SubscriptionBillingProfileService : ISubscriptionBillingProf
                 }
                 : null,
             TaxRegistrationId = profile?.TaxRegistrationId,
+            CustomerNumber = profile?.CustomerNumber,
             IsComplete = missing.Count == 0,
             MissingFields = missing,
             LastUpdatedDateUtc = profile?.LastUpdatedDateUtc

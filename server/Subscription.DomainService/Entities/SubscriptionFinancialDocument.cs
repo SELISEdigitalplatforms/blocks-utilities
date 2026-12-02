@@ -237,6 +237,9 @@ public sealed class FinancialDocumentParty
     public BillingAddress? Address { get; set; }
 
     public string? TaxRegistrationId { get; set; }
+
+    /// <summary>The customer number as it was when the document was issued; null on older documents.</summary>
+    public string? CustomerNumber { get; set; }
 }
 
 /// <summary>
