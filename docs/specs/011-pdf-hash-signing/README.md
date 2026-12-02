@@ -282,7 +282,11 @@ None.
 - Issuer: unit tests with a fake Key Vault gateway covering first issue, reuse, expiry re-issue
   and the half-written state (AC-1 to AC-4), following `PaymentKeyRingStoreTests`.
 - Job repository and `RunId` guard: integration tests against local MongoDB, following the
-  validation module's, for supersede, tenant isolation and read-back (AC-11 to AC-14, AC-16).
+  validation module's, for supersede and read-back (AC-12, AC-14). Build note, 2026-12-02
+  (step 4): the Mongo fixture maps every tenant to one database, so tenant isolation (AC-11,
+  AC-16) cannot be shown there; it is Genesis routing each tenant to its own database, as for
+  every other PDF utility, and the status service answers `found: false` for an id its tenant's
+  database does not hold.
 - Consumer: unit test with fakes for notify-once (AC-15) and the retry-then-fail path (AC-9).
 - Signer cache: unit tests for hit within the window, eviction at the bound, and clear on
   re-issue (AC-18, AC-19).
