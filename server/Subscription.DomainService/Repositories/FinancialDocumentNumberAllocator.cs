@@ -84,8 +84,9 @@ public sealed class FinancialDocumentNumberAllocator : IFinancialDocumentNumberA
     private const string CustomerCounterId = "CUS";
 
     /// <summary>
-    /// <c>AML-TIE-0042</c>. Four digits rather than the document number's six: a customer number is
-    /// read out over the phone, and the sequence is shared by every plan family so it stays unique
+    /// <c>AML-TIE-0042</c>: the merchant, the plan family (<c>tier</c>, never the plan <c>tier-5</c>),
+    /// the sequence. Four digits rather than the document number's six: a customer number is read
+    /// out over the phone, and the sequence is shared by every plan family so it stays unique
     /// without the family being part of the count.
     /// </summary>
     public static string CustomerNumber(string? merchantName, string? planFamily, long sequence) =>

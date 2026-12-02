@@ -161,6 +161,23 @@ public sealed class SubscriptionFinancialDocumentIssuerTests
     }
 
     [Fact]
+    public async Task A_plan_with_no_family_gives_the_generic_segment_rather_than_its_own_code()
+    {
+        Subscribed();
+        SettledRenewal();
+        _numbers
+            .Setup(numbers => numbers.AllocateCustomerNumberAsync(
+                TenantId, It.IsAny<string?>(), null, It.IsAny<CancellationToken>()))
+            .ReturnsAsync("BLO-GEN-0001");
+
+        var document = await Issuer().IssueDocumentForPaymentAsync(
+            TenantId, "pay-1", "corr-1", CancellationToken.None);
+
+        document!.Subscriber.CustomerNumber.Should().Be("BLO-GEN-0001",
+            because: "the plan code 'pro' is a plan, not a family, and must not be passed off as one");
+    }
+
+    [Fact]
     public async Task A_numbered_organization_keeps_its_number_whatever_the_document_is_for()
     {
         Subscribed();
