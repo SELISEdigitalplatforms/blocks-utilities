@@ -47,12 +47,25 @@ namespace Utility.DomainService.PdfHashSigning.Certificates
             DateTime notBeforeUtc,
             DateTime notAfterUtc)
         {
-            ArgumentNullException.ThrowIfNull(intermediate);
             var subject = new X509Name(
                 [X509Name.CN, X509Name.EmailAddress],
                 [signerName, signerEmail]);
+            return IssueEndEntity(subject, intermediate, intermediateKey, notBeforeUtc, notAfterUtc, KeyPurposeID.id_kp_emailProtection, extendedKeyUsageCritical: false);
+        }
+
+        /// <summary>A leaf under an issuer with the extended key usage the caller names; RFC 3161 needs timeStamping, critical.</summary>
+        public static IssuedCertificate IssueEndEntity(
+            X509Name subject,
+            X509Certificate issuer,
+            AsymmetricKeyParameter issuerKey,
+            DateTime notBeforeUtc,
+            DateTime notAfterUtc,
+            KeyPurposeID extendedKeyUsage,
+            bool extendedKeyUsageCritical)
+        {
+            ArgumentNullException.ThrowIfNull(issuer);
             var key = GenerateKeyPair();
-            var certificate = Build(subject, key.Public, intermediate.SubjectDN, intermediateKey, intermediate, isCa: false, notBeforeUtc, notAfterUtc);
+            var certificate = Build(subject, key.Public, issuer.SubjectDN, issuerKey, issuer, isCa: false, notBeforeUtc, notAfterUtc, extendedKeyUsage, extendedKeyUsageCritical);
             return new IssuedCertificate(certificate, key.Private);
         }
 
@@ -71,7 +84,9 @@ namespace Utility.DomainService.PdfHashSigning.Certificates
             X509Certificate? issuerCertificate,
             bool isCa,
             DateTime notBeforeUtc,
-            DateTime notAfterUtc)
+            DateTime notAfterUtc,
+            KeyPurposeID? extendedKeyUsage = null,
+            bool extendedKeyUsageCritical = false)
         {
             var random = new SecureRandom();
             var generator = new X509V3CertificateGenerator();
@@ -96,7 +111,7 @@ namespace Utility.DomainService.PdfHashSigning.Certificates
             else
             {
                 generator.AddExtension(X509Extensions.KeyUsage, true, new KeyUsage(KeyUsage.DigitalSignature | KeyUsage.NonRepudiation));
-                generator.AddExtension(X509Extensions.ExtendedKeyUsage, false, new ExtendedKeyUsage(KeyPurposeID.id_kp_emailProtection));
+                generator.AddExtension(X509Extensions.ExtendedKeyUsage, extendedKeyUsageCritical, new ExtendedKeyUsage(extendedKeyUsage ?? KeyPurposeID.id_kp_emailProtection));
             }
 
             return generator.Generate(new Asn1SignatureFactory(SignatureAlgorithm, issuerPrivateKey, random));
