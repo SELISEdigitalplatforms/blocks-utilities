@@ -14,6 +14,7 @@ using Payment.DomainService.Services;
 using Payment.DomainService.Validators;
 
 using Payment.DomainService.Scheduling;
+using Utility.DomainService.Shared.KeyVault;
 
 namespace Payment.DomainService.Utilities;
 
