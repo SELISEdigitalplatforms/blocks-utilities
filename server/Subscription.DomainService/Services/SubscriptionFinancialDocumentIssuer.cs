@@ -1207,10 +1207,12 @@ public sealed partial class SubscriptionFinancialDocumentIssuer : ISubscriptionF
 
         var merchant = await _merchants.ResolveAsync(subscription.TenantId, cancellationToken);
 
+        // The family only, never the plan code: "tier-5" is a plan, "tier" is the family, and a
+        // plan with no family set gets the generic segment rather than a plan dressed as one.
         await EnsureCustomerNumberAsync(
             profile,
             merchant,
-            Fallback(subscription.Plan.FamilyCode, subscription.Plan.Code),
+            subscription.Plan.FamilyCode,
             cancellationToken);
 
         var issuedAt = issuedAtUtc == default
