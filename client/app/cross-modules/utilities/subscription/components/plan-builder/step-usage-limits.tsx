@@ -222,7 +222,7 @@ export const StepUsageLimits = () => {
                             type="number"
                             min={0}
                             step={stepFor(selectedMeter?.quantityScale ?? 0)}
-                            disabled={Boolean(selectedMeter) && (!limitIsOverridden || selectedMeter.unlimited)}
+                            disabled={selectedMeter !== undefined && (!limitIsOverridden || selectedMeter.unlimited)}
                           />
                         </FormControl>
                         <FormMessage />

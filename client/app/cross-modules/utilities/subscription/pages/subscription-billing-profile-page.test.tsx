@@ -91,6 +91,31 @@ describe("billing profile page", () => {
     expect(screen.getByDisplayValue("CHE-123.456.789")).toBeInTheDocument();
   });
 
+  it("shows the customer number read-only, and says so while none has been assigned", async () => {
+    useBillingProfile.mockReturnValue({
+      data: profile({ customerNumber: "AML-TIE-0042" }),
+      isLoading: false,
+      error: null,
+    });
+    useUpdateBillingProfile.mockReturnValue(mutation());
+
+    const { unmount } = renderPage();
+
+    const field = await screen.findByTestId("customer-number");
+    expect(field).toHaveValue("AML-TIE-0042");
+    expect(field).toBeDisabled();
+    unmount();
+
+    useBillingProfile.mockReturnValue({
+      data: profile({ customerNumber: null }),
+      isLoading: false,
+      error: null,
+    });
+    renderPage();
+
+    expect(await screen.findByTestId("customer-number")).toHaveValue("Not assigned yet");
+  });
+
   it("says which fields are still needed before a paid subscription", async () => {
     useBillingProfile.mockReturnValue({
       data: profile({
