@@ -11,6 +11,7 @@ using Utility.DomainService.TemplateEngine.service;
 using Utility.DomainService.Shared.Services;
 using Utility.DomainService.PdfGenerator.service;
 using Utility.DomainService.PdfIngestion.service;
+using Utility.DomainService.PdfHashSigning.service;
 using Utility.DomainService.PdfSignatureValidation.service;
 using Utility.DomainService.MagicLink.Service;
 using Utility.DomainService.MagicLink;
@@ -109,6 +110,10 @@ namespace DomainService.Utilities
             // the Api accepts and answers polls, the Worker's consumer writes the same records.
             services.TryAddSingleton<IPdfSignatureValidationRepository, PdfSignatureValidationRepository>();
             services.TryAddSingleton<IPdfSignatureValidationService, PdfSignatureValidationService>();
+            // Spec 011. Api-side only: accept, queue and answer status. The signing side lives
+            // behind RegisterPdfHashSigningWorkerServices, which holds key material.
+            services.TryAddSingleton<IPdfHashSigningRepository, PdfHashSigningRepository>();
+            services.TryAddSingleton<IPdfHashSigningService, PdfHashSigningService>();
 
             // Magic Link Services
             services.AddSingleton<IMagicLinkService, MagicLinkService>();
