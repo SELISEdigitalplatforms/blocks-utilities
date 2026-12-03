@@ -164,22 +164,12 @@ public sealed class SubscriptionRenewalService : ISubscriptionRenewalService
 
         if (!subscription.IsOffline && !insidePrepaidTerm)
         {
+            // Read here, but a missing card is only judged once the charge is priced below: a
+            // period that costs nothing (a free plan) has nothing to put on a card.
             account = await _billingAccounts.GetAsync(
                 subscription.TenantId,
                 subscription.BillingAccountId,
                 cancellationToken);
-
-            if (string.IsNullOrWhiteSpace(account?.DefaultPaymentMethodId))
-            {
-                // Retrying without a card to charge is pointless — including a trial that never
-                // took one, which reaches this exact path at its end.
-                await MoveToUnpaidAsync(subscription, "no_payment_method", cancellationToken);
-                await AuditAsync(subscription, "PaymentMethodChecked", "Failed",
-                    "no_payment_method", null, null, subscription.DunningAttemptCount + 1,
-                    cancellationToken);
-
-                return;
-            }
         }
 
         // Which instant the period being charged belongs to. Normally now — but a trial converting
@@ -429,6 +419,22 @@ public sealed class SubscriptionRenewalService : ISubscriptionRenewalService
             };
         }
 
+        if (!subscription.IsOffline && !insidePrepaidTerm && charge.AmountMinor > 0 &&
+            string.IsNullOrWhiteSpace(account?.DefaultPaymentMethodId))
+        {
+            // Retrying without a card to charge is pointless — including a trial that never took
+            // one, which reaches this exact path at its end. The plan and quantities go back to
+            // the ones held, since a change due at this boundary was not applied and the Unpaid
+            // event must not announce it.
+            subscription.Plan = previousPlan;
+            subscription.QuantityItems = previousQuantities;
+            await MoveToUnpaidAsync(subscription, "no_payment_method", cancellationToken);
+            await AuditAsync(subscription, "PaymentMethodChecked", "Failed",
+                "no_payment_method", null, null, attemptNumber, cancellationToken);
+
+            return;
+        }
+
         // Nothing is collected for an offline subscription, whatever the amount: the gateway is
         // never called, so a card that happens to be on the billing account can never be charged.
         var outcome = subscription.IsOffline || charge.AmountMinor <= 0
@@ -445,7 +451,7 @@ public sealed class SubscriptionRenewalService : ISubscriptionRenewalService
                     SubscriberOrganizationId = subscription.OrganizationId,
                     ProviderName = account.ProviderName,
                     // Checked non-blank above for every subscription that reaches the gateway; the
-                    // offline branch around that check hides it from flow analysis.
+                    // conditions around that check hide it from flow analysis.
                     StoredPaymentMethodId = account.DefaultPaymentMethodId!,
                     ProviderCustomerId = account.ProviderCustomerId,
                     AmountMinor = charge.AmountMinor,
