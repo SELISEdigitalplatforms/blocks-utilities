@@ -6,6 +6,9 @@ public sealed class SubscriptionBillingProfileResponse
 
     public string LegalName { get; init; } = string.Empty;
 
+    /// <summary>Set once the organization has been issued its first document.</summary>
+    public string? CustomerNumber { get; init; }
+
     public string? DisplayName { get; init; }
 
     public string BillingContactName { get; init; } = string.Empty;
