@@ -639,6 +639,34 @@ public sealed class FinancialDocumentHtmlTemplateTests
     }
 
     [Fact]
+    public void The_acting_person_is_not_printed_among_the_facts()
+    {
+        // Issue #854: the row printed a user id beside the customer's own name and read as a second,
+        // conflicting customer. The person stays on the stored document for support.
+        Render(document => document.InitiatedBy = new FinancialDocumentPerson
+            {
+                UserId = "88f3b420-32ae-42ce-b05c-63eb296d41dc",
+                Name = "88f3b420-32ae-42ce-b05c-63eb296d41dc"
+            })
+            .Should().NotContain("Initiated by");
+    }
+
+    [Fact]
+    public void The_facts_column_starts_where_the_period_column_does()
+    {
+        // Pinned as markup because the template is asserted as HTML rather than as pixels: the
+        // bill-to column is as wide as the Item and Description columns together, so the "Invoice"
+        // and "Period" headings share one vertical axis on every kind of document.
+        var html = Render();
+
+        html.Should().Contain(".col{flex:0 0 39%;");
+        html.Should().Contain(
+            "<table class=\"lines details\"><colgroup>" +
+            "<col style=\"width:6%\"><col style=\"width:33%\"><col style=\"width:21%\">");
+        html.Should().Contain(".lines.details{table-layout:fixed}");
+    }
+
+    [Fact]
     public void The_details_table_carries_the_references_columns()
     {
         var html = Render(document => document.Amounts.TaxRateBasisPoints = 1_000);
