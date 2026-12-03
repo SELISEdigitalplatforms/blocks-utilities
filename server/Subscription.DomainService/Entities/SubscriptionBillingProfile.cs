@@ -34,6 +34,13 @@ public sealed class SubscriptionBillingProfile
     public string LegalName { get; set; } = string.Empty;
 
     /// <summary>
+    /// The short number every document names the customer by, e.g. <c>AML-TIE-0042</c>. Allocated
+    /// once, on the first document issued to the organization, and never changed afterwards: it
+    /// is the one identifier a customer quotes back, and a plan change must not rename them.
+    /// </summary>
+    public string? CustomerNumber { get; set; }
+
+    /// <summary>
     /// What the organization calls itself in a product surface, when that differs. Falls back to
     /// <see cref="LegalName"/> rather than being required twice.
     /// </summary>

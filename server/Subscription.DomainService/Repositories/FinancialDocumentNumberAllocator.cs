@@ -58,6 +58,49 @@ public sealed class FinancialDocumentNumberAllocator : IFinancialDocumentNumberA
             next.ToString(SequenceFormat, CultureInfo.InvariantCulture);
     }
 
+    public async Task<string> AllocateCustomerNumberAsync(
+        string tenantId,
+        string? merchantName,
+        string? planFamily,
+        CancellationToken cancellationToken)
+    {
+        var counter = await Collection(tenantId).FindOneAndUpdateAsync(
+            Builders<BsonDocument>.Filter.Eq("_id", CustomerCounterId),
+            Builders<BsonDocument>.Update.Inc("CurrentNumber", 1L),
+            new FindOneAndUpdateOptions<BsonDocument>
+            {
+                IsUpsert = true,
+                ReturnDocument = ReturnDocument.After
+            },
+            cancellationToken);
+
+        return CustomerNumber(merchantName, planFamily, counter["CurrentNumber"].ToInt64());
+    }
+
+    /// <summary>
+    /// One sequence per tenant, with no year in it: a customer keeps their number across years, so
+    /// the counter must never restart.
+    /// </summary>
+    private const string CustomerCounterId = "CUS";
+
+    /// <summary>
+    /// <c>AML-TIE-0042</c>: the merchant, the plan family (<c>tier</c>, never the plan <c>tier-5</c>),
+    /// the sequence. Four digits rather than the document number's six: a customer number is read
+    /// out over the phone, and the sequence is shared by every plan family so it stays unique
+    /// without the family being part of the count.
+    /// </summary>
+    public static string CustomerNumber(string? merchantName, string? planFamily, long sequence) =>
+        $"{Letters(merchantName, "CUS")}-{Letters(planFamily, "GEN")}-" +
+        sequence.ToString("D4", CultureInfo.InvariantCulture);
+
+    /// <summary>The first three letters, upper-cased, skipping digits, spaces and punctuation.</summary>
+    private static string Letters(string? text, string fallback)
+    {
+        var letters = new string((text ?? string.Empty).Where(char.IsLetter).Take(3).ToArray());
+
+        return letters.Length == 0 ? fallback : letters.ToUpperInvariant();
+    }
+
     /// <summary>
     /// The prefix each kind of document is numbered under.
     /// </summary>

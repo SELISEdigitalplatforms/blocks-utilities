@@ -20,6 +20,9 @@ public sealed class PlanSnapshot
 
     public string Code { get; set; } = string.Empty;
 
+    /// <summary>The plan family as sold; null on subscriptions taken before it was snapshotted.</summary>
+    public string? FamilyCode { get; set; }
+
     /// <summary>
     /// Who the plan was sold to when this subscription bought it.
     /// </summary>

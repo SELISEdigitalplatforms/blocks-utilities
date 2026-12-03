@@ -196,11 +196,9 @@ public static class FinancialDocumentHtmlTemplate
     /// application keeps on top of it.
     /// </summary>
     /// <remarks>
-    /// Kept beyond the reference, deliberately: the subscription id and the UTC service period are
-    /// what support and reconciliation look a document up by; the status is where a refund shows,
-    /// which a paid-at-issue document otherwise cannot say; and who initiated the charge is stated
-    /// because the subscription module records the acting person on every invoice and credit note.
-    /// The reference's "Delivery date" is not shown: nothing is delivered here beyond the service
+    /// Kept beyond the reference, deliberately: the subscription is what support and reconciliation
+    /// look a document up by, and the status is where a refund shows, which a paid-at-issue document
+    /// otherwise cannot say. The reference's "Delivery date" is not shown: nothing is delivered here beyond the service
     /// period, which the details table already states per line.
     /// </remarks>
     private static void AppendFacts(
@@ -213,8 +211,13 @@ public static class FinancialDocumentHtmlTemplate
         html.Append("<div class=\"col\"><div class=\"kind\">").Append(Escape(title)).Append("</div>");
         html.Append("<table class=\"meta\">");
 
-        // No organization row: the bill-to block already names the customer, and the organization
-        // beside it read as a second, conflicting customer reference.
+        // The customer number first: it is how the customer is referred to from here on, and it
+        // replaces the organization id the facts used to print. Older documents have none.
+        if (document.Subscriber.CustomerNumber is { Length: > 0 } customerNumber)
+        {
+            AppendMetaRow(html, "Customer number", customerNumber);
+        }
+
         AppendMetaRow(html, "Currency", document.CurrencyCode);
         AppendMetaRow(html, $"{title} total", money.Format(document.Amounts.TotalMinor), strong: true);
 
@@ -246,10 +249,8 @@ public static class FinancialDocumentHtmlTemplate
 
         AppendMetaRow(html, "Status", StatusText(document));
 
-        if (document.InitiatedBy.UserId is { Length: > 0 } || document.InitiatedBy.Name is { Length: > 0 })
-        {
-            AppendMetaRow(html, "Initiated by", Fallback(document.InitiatedBy.Name, "—"));
-        }
+        // No "Initiated by": the acting person stays on the stored document for support, but on the
+        // page it printed a user id beside the customer's name and read as a second customer.
 
         html.Append("</table></div>");
     }
@@ -287,7 +288,7 @@ public static class FinancialDocumentHtmlTemplate
         }
 
         html.Append("<div class=\"section\">Details</div>");
-        html.Append("<table class=\"lines\"><thead><tr>");
+        html.Append("<table class=\"lines details\">").Append(DetailsColumns).Append("<thead><tr>");
         html.Append("<th>Item</th><th>Description</th><th>Period</th>");
         html.Append("<th class=\"num\">Qty</th>");
         html.Append("<th class=\"num\">Discount</th>");
@@ -413,6 +414,20 @@ public static class FinancialDocumentHtmlTemplate
     /// </remarks>
     private static DateOnly LastServiceDay(DateOnly localStart, DateOnly localEnd) =>
         localEnd > localStart ? localEnd.AddDays(-1) : localStart;
+
+    /// <summary>
+    /// The details table's column widths, fixed so that a long description or a large amount
+    /// reflows inside its own column instead of pushing every heading sideways. The first two add
+    /// up to <see cref="FactsColumnStart"/>, which puts the Period heading on the same vertical
+    /// axis as the document's facts column above it on every kind of document.
+    /// </summary>
+    private const string DetailsColumns =
+        "<colgroup><col style=\"width:6%\"><col style=\"width:33%\"><col style=\"width:21%\">" +
+        "<col style=\"width:8%\"><col style=\"width:8%\"><col style=\"width:12%\">" +
+        "<col style=\"width:12%\"></colgroup>";
+
+    /// <summary>Where the facts column and the Period column both begin: 6 + 33.</summary>
+    private const string FactsColumnStart = "39%";
 
     private static bool HasAnyDiscount(FinancialDocumentAmounts amounts) =>
         amounts.AutomaticDiscountMinor != 0 ||
@@ -882,11 +897,11 @@ public static class FinancialDocumentHtmlTemplate
         ".head{margin:8mm 0 18mm}" +
         ".logo{max-height:34px;max-width:200px}" +
         $".merchant{{font-size:19px;font-weight:700;letter-spacing:.02em;color:{palette.Primary}}}" +
-        ".cols{display:flex;gap:40px;margin-bottom:34px}" +
-        ".col{flex:1}" +
-        // Wider than "Bill to", because its values are ids and instants that only read correctly
-        // whole: a GUID broken mid-run is one nobody can copy back out of the PDF.
-        ".col+.col{flex:1.35}" +
+        // No gap: the facts column starts where the details table's Period column does, so the
+        // "Invoice" heading and the "Period" heading share one vertical axis.
+        ".cols{display:flex;margin-bottom:34px}" +
+        $".col{{flex:0 0 {FactsColumnStart};padding-right:20px;box-sizing:border-box}}" +
+        ".col+.col{flex:1;padding-right:0}" +
         ".kind{font-size:17px;font-weight:700;margin-bottom:4px}" +
         ".label{font-size:11px;color:#697386;margin-bottom:4px}" +
         ".spaced{margin-top:14px}" +
@@ -902,6 +917,7 @@ public static class FinancialDocumentHtmlTemplate
         "break-inside:avoid}" +
         ".section{font-weight:700;margin-bottom:6px}" +
         ".lines{margin-bottom:0}" +
+        ".lines.details{table-layout:fixed}" +
         ".lines thead{display:table-header-group}" +
         ".lines th{text-align:left;font-weight:700;border-bottom:1px solid #e6e8eb;" +
         "padding:6px 10px 6px 0}" +
