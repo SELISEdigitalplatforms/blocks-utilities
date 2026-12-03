@@ -75,6 +75,7 @@ public sealed partial class SubscriptionFinancialDocumentIssuer : ISubscriptionF
     private readonly TimeProvider _time;
     private readonly IBillingAccountRepository? _billingAccounts;
     private readonly IStoredPaymentMethodRepository? _storedMethods;
+    private readonly ISubscriptionCatalogueRepository? _catalogue;
 
     private static readonly Action<ILogger, string, Exception?> LogPaymentCardUnreadable =
         LoggerMessage.Define<string>(
@@ -100,8 +101,10 @@ public sealed partial class SubscriptionFinancialDocumentIssuer : ISubscriptionF
         TimeProvider? time = null,
         IBillingAccountRepository? billingAccounts = null,
         IStoredPaymentMethodRepository? storedMethods = null,
-        ISubscriptionCreditPurchaseRepository? creditPurchases = null)
+        ISubscriptionCreditPurchaseRepository? creditPurchases = null,
+        ISubscriptionCatalogueRepository? catalogue = null)
     {
+        _catalogue = catalogue;
         _creditPurchases = creditPurchases;
         _documents = documents;
         _numbers = numbers;
@@ -1206,6 +1209,12 @@ public sealed partial class SubscriptionFinancialDocumentIssuer : ISubscriptionF
             cancellationToken);
 
         var merchant = await _merchants.ResolveAsync(subscription.TenantId, cancellationToken);
+
+        await EnsureCustomerNumberAsync(
+            profile,
+            merchant,
+            await PlanFamilyAsync(subscription, cancellationToken),
+            cancellationToken);
 
         var issuedAt = issuedAtUtc == default
             ? _time.GetUtcNow().UtcDateTime
@@ -2358,8 +2367,67 @@ public sealed partial class SubscriptionFinancialDocumentIssuer : ISubscriptionF
                 : subscription.OrganizationId,
             DisplayName = profile?.DisplayName,
             Address = profile?.Address,
-            TaxRegistrationId = profile?.TaxRegistrationId
+            TaxRegistrationId = profile?.TaxRegistrationId,
+            CustomerNumber = profile?.CustomerNumber
         };
+
+    /// <summary>
+    /// Gives the organization its customer number on its first document. Later documents find the
+    /// number already on the profile and leave it alone, whatever plan they are for.
+    /// </summary>
+    private async Task EnsureCustomerNumberAsync(
+        SubscriptionBillingProfile? profile,
+        FinancialDocumentMerchant merchant,
+        string? planFamily,
+        CancellationToken cancellationToken)
+    {
+        if (profile is null || profile.CustomerNumber is { Length: > 0 })
+        {
+            return;
+        }
+
+        var candidate = await _numbers.AllocateCustomerNumberAsync(
+            profile.TenantId,
+            Fallback(merchant.DisplayName, merchant.LegalName),
+            planFamily,
+            cancellationToken);
+
+        profile.CustomerNumber = await _profiles.ClaimCustomerNumberAsync(
+            profile.TenantId,
+            profile.OrganizationId,
+            candidate,
+            cancellationToken) ?? candidate;
+    }
+
+    /// <summary>
+    /// The family of the subscription's plan, read from the live plan rather than the snapshot.
+    /// </summary>
+    /// <remarks>
+    /// The family only, never the plan code: "tier-5" is a plan, "tier" is the family, and a plan
+    /// with no family set gets the generic segment rather than a plan dressed as one. Read live
+    /// because subscriptions taken before the family was snapshotted have none, and a family set on
+    /// the plan today should reach the first customer number issued tomorrow without a plan change.
+    /// The snapshot is the fallback for a plan that has since been deleted.
+    /// </remarks>
+    private async Task<string?> PlanFamilyAsync(
+        SubscriptionDetail subscription,
+        CancellationToken cancellationToken)
+    {
+        if (_catalogue is not null && subscription.Plan.PlanId is { Length: > 0 } planId)
+        {
+            var plan = await _catalogue.GetPlanAsync(subscription.TenantId, planId, cancellationToken);
+
+            if (plan is not null)
+            {
+                return plan.FamilyCode;
+            }
+        }
+
+        return subscription.Plan.FamilyCode;
+    }
+
+    private static string? Fallback(string? preferred, string? otherwise) =>
+        preferred is { Length: > 0 } ? preferred : otherwise;
 
     private static FinancialDocumentPerson ContactSnapshot(SubscriptionBillingProfile? profile) =>
         new()

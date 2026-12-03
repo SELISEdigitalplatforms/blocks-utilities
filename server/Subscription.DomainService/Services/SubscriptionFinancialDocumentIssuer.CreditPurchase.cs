@@ -62,6 +62,9 @@ public sealed partial class SubscriptionFinancialDocumentIssuer
 
         var profile = await _profiles.GetAsync(tenantId, purchase.OrganizationId, cancellationToken);
         var merchant = await _merchants.ResolveAsync(tenantId, cancellationToken);
+        // A credit purchase names no plan, so a customer whose first document this is gets the
+        // generic family segment; a customer who already has a number keeps it.
+        await EnsureCustomerNumberAsync(profile, merchant, planFamily: null, cancellationToken);
         var issuedAt = payment.PaymentDate == default ? _time.GetUtcNow().UtcDateTime : payment.PaymentDate.ToUniversalTime();
         var number = await _numbers.AllocateAsync(tenantId, FinancialDocumentType.Invoice, issuedAt.Year, cancellationToken);
         var label = CreditLabelOf(purchase);
@@ -85,7 +88,8 @@ public sealed partial class SubscriptionFinancialDocumentIssuer
                 LegalName = profile?.LegalName is { Length: > 0 } legalName ? legalName : purchase.OrganizationId,
                 DisplayName = profile?.DisplayName,
                 Address = profile?.Address,
-                TaxRegistrationId = profile?.TaxRegistrationId
+                TaxRegistrationId = profile?.TaxRegistrationId,
+                CustomerNumber = profile?.CustomerNumber
             },
             BillingContact = new FinancialDocumentPerson
             {

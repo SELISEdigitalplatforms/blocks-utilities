@@ -18,6 +18,22 @@ public interface ISubscriptionBillingProfileRepository
         CancellationToken cancellationToken);
 
     /// <summary>
+    /// Stores <paramref name="candidate"/> as the organization's customer number unless it already
+    /// has one, and returns whichever number the profile holds afterwards.
+    /// </summary>
+    /// <remarks>
+    /// One atomic conditional update rather than a read then a write, because two documents for the
+    /// same organization can be issued by two workers at once and a customer must end up with one
+    /// number, not two. The loser's candidate is abandoned, as a document number is on a lost race.
+    /// Null when the organization has no profile to hold a number.
+    /// </remarks>
+    Task<string?> ClaimCustomerNumberAsync(
+        string tenantId,
+        string organizationId,
+        string candidate,
+        CancellationToken cancellationToken);
+
+    /// <summary>
     /// Records one person's name and address against the organization, without touching the rest.
     /// </summary>
     /// <remarks>

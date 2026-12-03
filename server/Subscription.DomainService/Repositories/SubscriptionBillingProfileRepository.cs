@@ -59,6 +59,35 @@ public sealed class SubscriptionBillingProfileRepository : ISubscriptionBillingP
             cancellationToken);
     }
 
+    public async Task<string?> ClaimCustomerNumberAsync(
+        string tenantId,
+        string organizationId,
+        string candidate,
+        CancellationToken cancellationToken)
+    {
+        var unnumbered = Builders<SubscriptionBillingProfile>.Filter.And(
+            Scope(tenantId, organizationId),
+            Builders<SubscriptionBillingProfile>.Filter.Or(
+                Builders<SubscriptionBillingProfile>.Filter.Exists(item => item.CustomerNumber, false),
+                Builders<SubscriptionBillingProfile>.Filter.Eq(item => item.CustomerNumber, null)));
+
+        var claimed = await Collection(tenantId).FindOneAndUpdateAsync(
+            unnumbered,
+            Builders<SubscriptionBillingProfile>.Update.Set(item => item.CustomerNumber, candidate),
+            new FindOneAndUpdateOptions<SubscriptionBillingProfile> { ReturnDocument = ReturnDocument.After },
+            cancellationToken);
+
+        if (claimed is not null)
+        {
+            return claimed.CustomerNumber;
+        }
+
+        // No unnumbered profile: either another worker numbered it first, or there is no profile.
+        var existing = await GetAsync(tenantId, organizationId, cancellationToken);
+
+        return existing?.CustomerNumber;
+    }
+
     public async Task RecordContactAsync(
         string tenantId,
         string organizationId,
