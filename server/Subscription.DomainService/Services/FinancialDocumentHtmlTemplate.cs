@@ -211,8 +211,13 @@ public static class FinancialDocumentHtmlTemplate
         html.Append("<div class=\"col\"><div class=\"kind\">").Append(Escape(title)).Append("</div>");
         html.Append("<table class=\"meta\">");
 
-        // No organization row: the bill-to block already names the customer, and the organization
-        // beside it read as a second, conflicting customer reference.
+        // The customer number first: it is how the customer is referred to from here on, and it
+        // replaces the organization id the facts used to print. Older documents have none.
+        if (document.Subscriber.CustomerNumber is { Length: > 0 } customerNumber)
+        {
+            AppendMetaRow(html, "Customer number", customerNumber);
+        }
+
         AppendMetaRow(html, "Currency", document.CurrencyCode);
         AppendMetaRow(html, $"{title} total", money.Format(document.Amounts.TotalMinor), strong: true);
 

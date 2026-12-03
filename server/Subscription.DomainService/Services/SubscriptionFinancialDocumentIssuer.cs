@@ -1207,6 +1207,14 @@ public sealed partial class SubscriptionFinancialDocumentIssuer : ISubscriptionF
 
         var merchant = await _merchants.ResolveAsync(subscription.TenantId, cancellationToken);
 
+        // The family only, never the plan code: "tier-5" is a plan, "tier" is the family, and a
+        // plan with no family set gets the generic segment rather than a plan dressed as one.
+        await EnsureCustomerNumberAsync(
+            profile,
+            merchant,
+            subscription.Plan.FamilyCode,
+            cancellationToken);
+
         var issuedAt = issuedAtUtc == default
             ? _time.GetUtcNow().UtcDateTime
             : issuedAtUtc.ToUniversalTime();
@@ -2358,8 +2366,40 @@ public sealed partial class SubscriptionFinancialDocumentIssuer : ISubscriptionF
                 : subscription.OrganizationId,
             DisplayName = profile?.DisplayName,
             Address = profile?.Address,
-            TaxRegistrationId = profile?.TaxRegistrationId
+            TaxRegistrationId = profile?.TaxRegistrationId,
+            CustomerNumber = profile?.CustomerNumber
         };
+
+    /// <summary>
+    /// Gives the organization its customer number on its first document. Later documents find the
+    /// number already on the profile and leave it alone, whatever plan they are for.
+    /// </summary>
+    private async Task EnsureCustomerNumberAsync(
+        SubscriptionBillingProfile? profile,
+        FinancialDocumentMerchant merchant,
+        string? planFamily,
+        CancellationToken cancellationToken)
+    {
+        if (profile is null || profile.CustomerNumber is { Length: > 0 })
+        {
+            return;
+        }
+
+        var candidate = await _numbers.AllocateCustomerNumberAsync(
+            profile.TenantId,
+            Fallback(merchant.DisplayName, merchant.LegalName),
+            planFamily,
+            cancellationToken);
+
+        profile.CustomerNumber = await _profiles.ClaimCustomerNumberAsync(
+            profile.TenantId,
+            profile.OrganizationId,
+            candidate,
+            cancellationToken) ?? candidate;
+    }
+
+    private static string? Fallback(string? preferred, string? otherwise) =>
+        preferred is { Length: > 0 } ? preferred : otherwise;
 
     private static FinancialDocumentPerson ContactSnapshot(SubscriptionBillingProfile? profile) =>
         new()
