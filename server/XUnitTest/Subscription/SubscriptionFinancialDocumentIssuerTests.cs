@@ -161,6 +161,27 @@ public sealed class SubscriptionFinancialDocumentIssuerTests
     }
 
     [Fact]
+    public async Task The_family_is_read_from_the_live_plan_so_an_older_subscription_still_gets_it()
+    {
+        Subscribed(subscription => subscription.Plan.PlanId = "plan-pro");
+        SettledRenewal();
+        var catalogue = new Mock<ISubscriptionCatalogueRepository>();
+        catalogue
+            .Setup(plans => plans.GetPlanAsync(TenantId, "plan-pro", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new Plan { ItemId = "plan-pro", Code = "pro", FamilyCode = "tier" });
+        _numbers
+            .Setup(numbers => numbers.AllocateCustomerNumberAsync(
+                TenantId, It.IsAny<string?>(), "tier", It.IsAny<CancellationToken>()))
+            .ReturnsAsync("BLO-TIE-0001");
+
+        var document = await Issuer(catalogue.Object).IssueDocumentForPaymentAsync(
+            TenantId, "pay-1", "corr-1", CancellationToken.None);
+
+        document!.Subscriber.CustomerNumber.Should().Be("BLO-TIE-0001",
+            because: "the snapshot taken before families existed has no family, the live plan does");
+    }
+
+    [Fact]
     public async Task A_plan_with_no_family_gives_the_generic_segment_rather_than_its_own_code()
     {
         Subscribed();
@@ -2370,7 +2391,7 @@ public sealed class SubscriptionFinancialDocumentIssuerTests
         });
     }
 
-    private ISubscriptionFinancialDocumentIssuer Issuer() =>
+    private ISubscriptionFinancialDocumentIssuer Issuer(ISubscriptionCatalogueRepository? catalogue = null) =>
         new SubscriptionFinancialDocumentIssuer(
             _documents,
             _numbers.Object,
@@ -2387,7 +2408,8 @@ public sealed class SubscriptionFinancialDocumentIssuerTests
             }),
             NullLogger<SubscriptionFinancialDocumentIssuer>.Instance,
             billingAccounts: _billingAccounts.Object,
-            storedMethods: _storedMethods.Object);
+            storedMethods: _storedMethods.Object,
+            catalogue: catalogue);
 
     /// <summary>
     /// Appends the obligation a transition would have left, so the issuer has terms to read.
