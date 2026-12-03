@@ -4,11 +4,13 @@ using Azure.Security.KeyVault.Secrets;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 
-namespace Payment.DomainService.Services;
+namespace Utility.DomainService.Shared.KeyVault;
 
 /// <summary>
 /// Azure Key Vault adapter, following the construction blocks-os uses in
-/// <c>Identifier.DomainService/Certificate/AzureKeyVaultStorage.cs</c>.
+/// <c>Identifier.DomainService/Certificate/AzureKeyVaultStorage.cs</c>. Shared by the payment
+/// key ring and PDF hash signing (spec 011); it lives here because Payment references Utility
+/// and not the other way round.
 /// </summary>
 /// <remarks>
 /// Deliberately thin: it owns no policy, so the create-only rule lives in
@@ -74,7 +76,8 @@ public sealed class AzureKeyVaultSecretGateway : IKeyVaultSecretGateway
             // over a ring that may well exist.
             _logger.LogWarning(
                 exception,
-                "Reading the payment key ring secret failed Status={Status}",
+                "Reading Key Vault secret {SecretName} failed Status={Status}",
+                secretName,
                 exception.Status);
 
             return KeyVaultSecretRead.Unavailable;
@@ -84,7 +87,8 @@ public sealed class AzureKeyVaultSecretGateway : IKeyVaultSecretGateway
     public async Task<bool> TrySetAsync(
         string secretName,
         string value,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        string contentType = ContentType)
     {
         if (_client == null)
         {
@@ -95,7 +99,7 @@ public sealed class AzureKeyVaultSecretGateway : IKeyVaultSecretGateway
         {
             var secret = new KeyVaultSecret(secretName, value)
             {
-                Properties = { ContentType = ContentType }
+                Properties = { ContentType = contentType }
             };
 
             await _client.SetSecretAsync(secret, cancellationToken);
@@ -106,7 +110,8 @@ public sealed class AzureKeyVaultSecretGateway : IKeyVaultSecretGateway
         {
             _logger.LogError(
                 exception,
-                "Writing the payment key ring secret failed Status={Status}",
+                "Writing Key Vault secret {SecretName} failed Status={Status}",
+                secretName,
                 exception.Status);
 
             return false;
@@ -133,7 +138,7 @@ public sealed class AzureKeyVaultSecretGateway : IKeyVaultSecretGateway
             string.IsNullOrWhiteSpace(url))
         {
             logger.LogWarning(
-                "Payment key ring provisioning is unavailable Reason=key_vault_url_not_configured Variable={Variable}",
+                "Azure Key Vault is unavailable Reason=key_vault_url_not_configured Variable={Variable}",
                 $"{SectionName}__{UrlKey}");
 
             return null;
@@ -166,6 +171,7 @@ public sealed class UnavailableKeyVaultSecretGateway : IKeyVaultSecretGateway
     public Task<bool> TrySetAsync(
         string secretName,
         string value,
-        CancellationToken cancellationToken) =>
+        CancellationToken cancellationToken,
+        string contentType = "application/json") =>
         Task.FromResult(false);
 }

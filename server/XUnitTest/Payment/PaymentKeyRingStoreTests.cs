@@ -4,6 +4,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Moq;
 using Payment.DomainService.Services;
+using Utility.DomainService.Shared.KeyVault;
 using Payment.DomainService.Utilities;
 
 namespace XUnitTest.Payment;
