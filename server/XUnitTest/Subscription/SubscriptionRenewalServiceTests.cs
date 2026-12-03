@@ -182,6 +182,119 @@ public sealed class SubscriptionRenewalServiceTests
     }
 
     [Fact]
+    public async Task A_free_plan_with_no_stored_payment_method_renews_without_a_card()
+    {
+        _account = new BillingAccount
+        {
+            TenantId = TenantId,
+            OrganizationId = OrganizationId,
+            ProviderName = "STRIPE",
+            DefaultPaymentMethodId = null
+        };
+
+        var subscription = NewSubscription(SubscriptionStatus.Active);
+        subscription.Price.UnitAmountMinor = 0;
+
+        await Service().RenewAsync(subscription, CancellationToken.None);
+
+        _transition!.NewStatus.Should().Be(SubscriptionStatus.Active);
+        _gateway.Verify(
+            gateway => gateway.ChargeAsync(
+                It.IsAny<SubscriptionChargeRequest>(),
+                It.IsAny<string>(),
+                It.IsAny<string>(),
+                It.IsAny<CancellationToken>()),
+            Times.Never,
+            "a period that costs nothing has nothing to charge");
+    }
+
+    [Fact]
+    public async Task Credit_covering_the_whole_period_renews_without_a_card()
+    {
+        _account = new BillingAccount
+        {
+            TenantId = TenantId,
+            OrganizationId = OrganizationId,
+            ProviderName = "STRIPE",
+            DefaultPaymentMethodId = null
+        };
+
+        var subscription = NewSubscription(SubscriptionStatus.Active);
+        subscription.CreditBalanceMinor = 10_000;
+
+        await Service().RenewAsync(subscription, CancellationToken.None);
+
+        // The period costs 8,900, all of it paid from credit, so nothing is left for a card.
+        _transition!.NewStatus.Should().Be(SubscriptionStatus.Active);
+        _transition.CreditBalanceMinor.Should().Be(1_100);
+        _gateway.Verify(
+            gateway => gateway.ChargeAsync(
+                It.IsAny<SubscriptionChargeRequest>(),
+                It.IsAny<string>(),
+                It.IsAny<string>(),
+                It.IsAny<CancellationToken>()),
+            Times.Never);
+    }
+
+    [Fact]
+    public async Task A_prepaid_year_opens_without_a_card()
+    {
+        _account = new BillingAccount
+        {
+            TenantId = TenantId,
+            OrganizationId = OrganizationId,
+            ProviderName = "STRIPE",
+            DefaultPaymentMethodId = null
+        };
+
+        var now = _time.GetUtcNow().UtcDateTime;
+        var subscription = NewSubscription(SubscriptionStatus.Active);
+        subscription.PendingAnnualPeriod = new PendingAnnualPeriod
+        {
+            StartUtc = now.AddMonths(-1),
+            EndUtc = now.AddYears(1),
+            AmountMinor = 89_000,
+            CollectedWithCheckout = true,
+            IsPrepaid = true
+        };
+
+        await Service().RenewAsync(subscription, CancellationToken.None);
+
+        // The year was paid at checkout, so opening it takes nothing and needs no card.
+        _transition!.NewStatus.Should().Be(SubscriptionStatus.Active);
+        _gateway.Verify(
+            gateway => gateway.ChargeAsync(
+                It.IsAny<SubscriptionChargeRequest>(),
+                It.IsAny<string>(),
+                It.IsAny<string>(),
+                It.IsAny<CancellationToken>()),
+            Times.Never);
+    }
+
+    [Fact]
+    public async Task A_free_plan_moving_to_a_paid_plan_with_no_card_goes_unpaid_on_the_plan_it_held()
+    {
+        _account = new BillingAccount
+        {
+            TenantId = TenantId,
+            OrganizationId = OrganizationId,
+            ProviderName = "STRIPE",
+            DefaultPaymentMethodId = null
+        };
+
+        var subscription = NewSubscription(SubscriptionStatus.Active);
+        subscription.Price.UnitAmountMinor = 0;
+        subscription.CurrentPeriodEndUtc = _time.GetUtcNow().UtcDateTime;
+        subscription.PendingPlanChange = ScheduledChange(subscription.CurrentPeriodEndUtc);
+
+        await Service().RenewAsync(subscription, CancellationToken.None);
+
+        _transition!.NewStatus.Should().Be(SubscriptionStatus.Unpaid);
+        _transition.Plan.Should().BeNull("the change it could not pay for is not installed");
+        subscription.Plan.Code.Should().Be("professional");
+    }
+
+    [Fact]
     public async Task A_trial_with_a_card_converts_to_active_on_success()
     {
         var subscription = NewSubscription(SubscriptionStatus.Trialing);
