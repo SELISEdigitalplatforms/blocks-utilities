@@ -15,7 +15,7 @@ file never reaches blocks-utilities.
 | `POST /pdf-hash-signatures` | Queue one signer's hashes (1 to 50). Answers `202` with a `runId`. |
 | `POST /pdf-hash-signatures/status` | Poll up to 50 request ids. Signatures appear once `Completed`. |
 
-Both need a bearer token; the tenant comes from it. A request re-sent with the same `requestId`
+Both need a bearer token; the tenant comes from it. The signer email must be the token's own email, so the caller signs as itself and a client-credentials token cannot sign. A request re-sent with the same `requestId`
 replaces the earlier job and only the later run's outcome is kept.
 
 ## Configuration

@@ -41,6 +41,7 @@ public sealed class PdfHashSignaturesController : ControllerBase
     [ProducesResponseType(typeof(ApiResponse<SignPdfHashesResponse>), StatusCodes.Status202Accepted)]
     [ProducesResponseType(typeof(ApiResponse<SignPdfHashesResponse>), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ApiResponse<SignPdfHashesResponse>), StatusCodes.Status403Forbidden)]
     [ProducesResponseType(typeof(ApiResponse<SignPdfHashesResponse>), StatusCodes.Status503ServiceUnavailable)]
     public async Task<IActionResult> Sign(
         [FromBody] SignPdfHashesRequest request,

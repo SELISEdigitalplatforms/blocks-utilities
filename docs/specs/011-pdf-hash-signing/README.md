@@ -112,6 +112,7 @@ Rejected at accept time, through the existing `ApiResponse` envelope, nothing qu
 - `400` `pdf_hash_signing_invalid_hash` when any document hash is not base64 or not 32 bytes.
 - `400` `pdf_hash_signing_duplicate_document` when `documents[].id` repeats.
 - `400` `pdf_hash_signing_invalid_signer` when `signerEmail` is not an email or `signerName` is blank.
+- `403` `pdf_hash_signing_signer_mismatch` when `signerEmail` is not the token's email, or the token has none.
 - `503` `pdf_hash_signing_queue_unavailable` when the job cannot be stored or published.
 
 Failed in the worker, reported on the job as `Failed` with the code, and through the notification:
@@ -127,11 +128,11 @@ a failure on any document fails the job and no record is written for that run.
 
 ## Authorization
 
-`[Authorize]`, tenant from the token, as the other PDF utilities. No new permission and no
-distinction between token kinds: a client-credentials token (the Signature app's backend, the
-expected caller) and a signed-in user's token are both accepted, and either may name any
-`signerEmail` within its tenant. `CreatedBy` on the job and records is the token's user id, which
-for client credentials is the system user id the magic-link module already uses.
+`[Authorize]`, tenant from the token, as the other PDF utilities. No new permission. A caller
+signs only as itself: `signerEmail` must equal the token's email (trimmed, case-insensitive) or
+the request is refused with `403`. A token without an email, such as a client-credentials token,
+cannot sign at all, so the Signature app must call with the signer's own token. `CreatedBy` on
+the job and records is the token's user id.
 
 ## Edge Cases & Failure Modes
 
@@ -262,7 +263,6 @@ Isolation and audit
 | Revocation of a signer certificate | None | A compromised or departed signer must be invalidated |
 | Root and intermediate provisioning | Manual, documented alongside the payment Key Vault script | First new tenant onboarding |
 | Contracted or SELISE-run TSA for production | Public `rfc3161.ai.moda` everywhere, risk accepted | First job failure attributed to TSA rate limiting, or a compliance request for a named TSA |
-| Restricting signing to client-credentials tokens | Both token kinds accepted, no distinction | A product exposes signing to end users directly rather than through the Signature app |
 
 ## Open Questions
 
@@ -314,3 +314,5 @@ None.
   bounded 15-minute signer cache in the worker; notification carries outcome only.
 - Round 4: records store the signature's SHA-256, not the blob; a name change does not re-issue;
   50 documents per request, consumer concurrency 8.
+- Round 5 (2026-12-03): the round 3 "any caller may name any signer" rule is withdrawn after the
+  security review. `signerEmail` must be the token's email; tokens without one are refused.

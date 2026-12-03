@@ -63,6 +63,9 @@ namespace Utility.DomainService.PdfIngestion
         /// <summary>The ingestion job or the file being asked about does not exist.</summary>
         NotFound,
 
+        /// <summary>The caller is authenticated but may not do this - for example, sign as someone else.</summary>
+        Forbidden,
+
         /// <summary>A dependency was unreachable - storage, or the message broker.</summary>
         Unavailable,
 
