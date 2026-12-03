@@ -116,11 +116,13 @@ export const countingItemOf = (plan: PlanSummaryData): SummaryItem | undefined =
  */
 export const describePlaces = (plan: PlanSummaryData): string => {
   const allowances = plan.meters.map((meter) => {
-    const each = tSubscription("MEMBER_PLAN_FORMAT.ALLOWANCE_EACH", {
-      count: meter.includedQuantity,
-      quantity: meter.includedQuantity.toLocaleString(),
-      unit: meter.unitLabel,
-    });
+    const each = meter.unlimited
+      ? tSubscription("MEMBER_PLAN_FORMAT.ALLOWANCE_UNLIMITED_EACH", { unit: meter.unitLabel })
+      : tSubscription("MEMBER_PLAN_FORMAT.ALLOWANCE_EACH", {
+          count: meter.includedQuantity,
+          quantity: meter.includedQuantity.toLocaleString(),
+          unit: meter.unitLabel,
+        });
     const pace = describePace(meter);
 
     return pace ? tSubscription("MEMBER_PLAN_FORMAT.ALLOWANCE_WITH_PACE", { each, pace }) : each;

@@ -16,6 +16,17 @@ const counted = (limit: number) => ({
 });
 
 describe("describeEntitlementMeterMismatch", () => {
+  it("tells the author a limit on an unlimited meter will be refused (spec 010)", () => {
+    const message = describeEntitlementMeterMismatch(
+      counted(500),
+      [meter({ unlimited: true, includedQuantity: 0, overageAllowed: false })],
+    );
+
+    expect(message).toContain("500 signatures");
+    expect(message).toContain("unlimited");
+    expect(message).not.toContain("0 included");
+  });
+
   it("says nothing when the limit matches the meter's allowance", () => {
     expect(describeEntitlementMeterMismatch(counted(150), [meter()])).toBeNull();
   });

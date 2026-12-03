@@ -223,6 +223,9 @@ public sealed class PlanMeterResponse
 
     public bool OverageAllowed { get; init; }
 
+    /// <summary>No allowance: use is unlimited and never billed. Included, Remaining and Overage read 0.</summary>
+    public bool Unlimited { get; init; }
+
     /// <summary>
     /// Percentages of the allowance that raise an event the first time they are crossed.
     /// Returned so whoever authored the plan can see what it will actually notify on.

@@ -172,6 +172,8 @@ export interface MeterTerms {
   carryForwardCap: number | null;
   /** Whether usage past the included quantity is permitted and billed at all. */
   overageAllowed: boolean;
+  /** No allowance at all: counted, never refused, never billed (spec 010). */
+  unlimited?: boolean;
   /**
    * What overage costs in this subscription's own currency, or null. Null covers two cases a
    * client must tell apart from `overageAllowed` alone: overage is blocked outright, or overage
@@ -652,6 +654,8 @@ export interface RecordUsageResult {
   periodStartUtc: string;
   periodEndUtc: string;
   included: number;
+  /** No allowance: Included, Remaining and Overage read 0 and Used is the only figure (spec 010). */
+  unlimited?: boolean;
   used: number;
   remaining: number;
   overage: number;
@@ -815,6 +819,7 @@ export interface PlaceUsage {
   unitLabel: string;
   quantityScale: number;
   included: number;
+  unlimited?: boolean;
   /** The place's, so it includes whatever an earlier holder spent in this window. */
   used: number;
   remaining: number;

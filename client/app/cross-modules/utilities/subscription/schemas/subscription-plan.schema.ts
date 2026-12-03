@@ -172,6 +172,7 @@ const meterSchema = () =>
   includedQuantity: z.coerce.number<number>().min(0, zod3Messages.numberMin(0)),
   carryForwardCap: z.coerce.number<number>().positive(zod3Messages.numberPositive).optional(),
   overageAllowed: z.boolean(),
+  unlimited: z.boolean().default(false),
   thresholdPercents: z.array(
     z
       .number()
@@ -483,12 +484,10 @@ const entitlementSchema = () =>
       .optional(),
   })
   .refine(
-    (entitlement) =>
-      entitlement.limitKind !== 1 ||
-      (entitlement.limit !== undefined && Boolean(entitlement.meterKey)),
+    (entitlement) => entitlement.limitKind !== 1 || Boolean(entitlement.meterKey),
     {
-      message: tSubscription("SUBSCRIPTION_PLAN_SCHEMA.ENTITLEMENT_NEEDS_LIMIT_AND_METER"),
-      path: ["limit"],
+      message: tSubscription("SUBSCRIPTION_PLAN_SCHEMA.ENTITLEMENT_NEEDS_METER"),
+      path: ["meterKey"],
     },
   );
 
@@ -731,6 +730,24 @@ export const buildSubscriptionPlanSchema = ({ requirePrice }: { requirePrice: bo
           }),
         );
 
+        // Spec 010. The builder clears these when Unlimited is ticked; this catches a draft that
+        // was edited around it, with the server's own refusal as the backstop.
+        if (
+          meter.unlimited &&
+          (meter.includedQuantity > 0 ||
+            meter.overageAllowed ||
+            meter.rateTables.length > 0 ||
+            meter.thresholdPercents.length > 0 ||
+            meter.carryForwardCap !== undefined ||
+            meter.resetPolicy === 1)
+        ) {
+          context.addIssue({
+            code: "custom",
+            path: ["meters", index, "unlimited"],
+            message: tSubscription("SUBSCRIPTION_PLAN_SCHEMA.UNLIMITED_CONFLICT"),
+          });
+        }
+
         if (meter.resetPolicy === 1 && (meter.overageAllowed || meter.rateTables.length > 0)) {
           context.addIssue({
             code: "custom",
@@ -747,6 +764,24 @@ export const buildSubscriptionPlanSchema = ({ requirePrice }: { requirePrice: bo
             code: "custom",
             path: ["entitlements", index, "meterKey"],
             message: tSubscription("SUBSCRIPTION_PLAN_SCHEMA.METER_NOT_DEFINED"),
+          });
+        }
+
+        // Spec 010. Whether a counted entitlement needs a limit depends on its meter: required on
+        // a metered allowance, forbidden on an unlimited one.
+        const drawsOnUnlimited =
+          entitlement.limitKind === 1 &&
+          plan.meters.some((candidate) => candidate.meterKey === entitlement.meterKey && candidate.unlimited);
+
+        if (entitlement.limitKind === 1 && (entitlement.limit === undefined) !== drawsOnUnlimited) {
+          context.addIssue({
+            code: "custom",
+            path: ["entitlements", index, "limit"],
+            message: tSubscription(
+              drawsOnUnlimited
+                ? "SUBSCRIPTION_PLAN_SCHEMA.ENTITLEMENT_UNLIMITED_NO_LIMIT"
+                : "SUBSCRIPTION_PLAN_SCHEMA.ENTITLEMENT_NEEDS_LIMIT",
+            ),
           });
         }
 

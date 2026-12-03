@@ -1791,6 +1791,7 @@ public sealed class PlanCatalogueService : IPlanCatalogueService
                 // initializer the scale had to be added to.
                 CarryForwardCap = meter.CarryForwardCap,
                 OverageAllowed = meter.OverageAllowed,
+                Unlimited = meter.Unlimited,
                 // Written to the list only. The single legacy fields are left empty, so a plan
                 // saved from here on never carries two versions of its pace.
                 SubLimits = meter.SubLimits

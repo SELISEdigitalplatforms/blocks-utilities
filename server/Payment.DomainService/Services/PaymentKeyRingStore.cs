@@ -3,6 +3,7 @@ using System.Text.Json;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Payment.DomainService.Utilities;
+using Utility.DomainService.Shared.KeyVault;
 
 namespace Payment.DomainService.Services;
 

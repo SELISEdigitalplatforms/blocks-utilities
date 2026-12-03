@@ -24,6 +24,8 @@ export interface SubscriptionBillingProfile {
   billingContactLanguage?: string | null;
   address?: BillingAddress | null;
   taxRegistrationId?: string | null;
+  /** Assigned on the organization's first document and printed on every one after; null until then. */
+  customerNumber?: string | null;
   /**
    * Whether a paid subscription may start. False is not an error state — an organization that has
    * never answered is simply not complete yet.
