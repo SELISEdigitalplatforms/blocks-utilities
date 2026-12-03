@@ -26,6 +26,15 @@ namespace Utility.DomainService.PdfHashSigning.Utilities
 
         public int SignerCacheMaxEntries { get; set; } = 1000;
 
+        /// <summary>Jobs one worker instance signs at once; a gate in the consumer, not a bus setting.</summary>
+        public int WorkerConcurrency { get; set; } = 8;
+
+        /// <summary>Attempts after the first for Key Vault Unavailable and TSA failures before the job fails.</summary>
+        public int WorkerRetryCount { get; set; } = 3;
+
+        /// <summary>First retry waits this long; each later one doubles it. Zero for tests.</summary>
+        public int WorkerRetryBackoffSeconds { get; set; } = 2;
+
         public ChainSecretNames ChainFor(string tenantId) =>
             Tenants.TryGetValue(tenantId, out var names) ? names : Chain;
     }

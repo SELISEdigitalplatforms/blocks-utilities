@@ -10,6 +10,7 @@ using Utility.DomainService.Messaging;
 using Utility.DomainService.PdfGenerator.Tooling;
 using Utility.DomainService.PdfGenerator.Utilities;
 using Utility.DomainService.PdfIngestion.Utilities;
+using Utility.DomainService.PdfHashSigning.Utilities;
 using Utility.DomainService.PdfSignatureValidation.Utilities;
 using Utility.DomainService.PdfSignatureValidation.Validator;
 using Utility.DomainService.TemplateEngine.Utilities;
@@ -21,6 +22,7 @@ using Worker;
 using Worker.Configuration;
 using Worker.Consumers.PdfGenerator;
 using Worker.Consumers.PdfIngestion;
+using Worker.Consumers.PdfHashSigning;
 using Worker.Consumers.PdfSignatureValidation;
 using Worker.Consumers.Payment;
 using Worker.Consumers.Subscription;
@@ -97,6 +99,10 @@ IHostBuilder CreateHostBuilder(string[] args) =>
             // the Api must never need. The Api only records and queues validations.
             services.RegisterPdfSignatureValidationConsumers();
             services.RegisterPdfSignatureValidator(context.Configuration);
+            // Worker-only (spec 011): holds signer key material and talks to Key Vault and the TSA.
+            // The gateway it needs comes from RegisterPaymentDomainServices below.
+            services.RegisterPdfHashSigningConsumers();
+            services.RegisterPdfHashSigningWorkerServices(context.Configuration);
             services.AddSingleton<IVault>(_ => paymentVault);
             services.RegisterPaymentDomainServices(context.Configuration);
             services.RegisterSubscriptionDomainServices(
@@ -154,6 +160,7 @@ static MessageConfiguration GetCombinedMessageConfiguration(string connectionStr
     var pdfGenerator = PdfGeneratorConstants.GetMessageConfiguration(connectionString);
     var pdfIngestion = PdfIngestionConstants.GetMessageConfiguration(connectionString);
     var pdfSignatureValidation = PdfSignatureValidationConstants.GetMessageConfiguration(connectionString);
+    var pdfHashSigning = PdfHashSigningConstants.GetMessageConfiguration(connectionString);
     var templateEngine = TemplateEngineConstants.GetMessageConfiguration(connectionString);
     var sms = SmsConstants.GetMessageConfiguration(connectionString);
 
@@ -171,6 +178,7 @@ static MessageConfiguration GetCombinedMessageConfiguration(string connectionStr
                     ..pdfGenerator.RabbitMqConfiguration?.ConsumerSubscriptions ?? [],
                     ..pdfIngestion.RabbitMqConfiguration?.ConsumerSubscriptions ?? [],
                     ..pdfSignatureValidation.RabbitMqConfiguration?.ConsumerSubscriptions ?? [],
+                    ..pdfHashSigning.RabbitMqConfiguration?.ConsumerSubscriptions ?? [],
                     ..templateEngine.RabbitMqConfiguration?.ConsumerSubscriptions ?? [],
                     ..sms.RabbitMqConfiguration?.ConsumerSubscriptions ?? [],
                     ConsumerSubscription.BindToQueue(
@@ -194,6 +202,7 @@ static MessageConfiguration GetCombinedMessageConfiguration(string connectionStr
                 ..pdfGenerator.AzureServiceBusConfiguration?.Queues ?? [],
                 ..pdfIngestion.AzureServiceBusConfiguration?.Queues ?? [],
                 ..pdfSignatureValidation.AzureServiceBusConfiguration?.Queues ?? [],
+                ..pdfHashSigning.AzureServiceBusConfiguration?.Queues ?? [],
                 ..templateEngine.AzureServiceBusConfiguration?.Queues ?? [],
                 ..sms.AzureServiceBusConfiguration?.Queues ?? [],
                 PaymentConstants.PaymentWorkQueue
@@ -205,6 +214,7 @@ static MessageConfiguration GetCombinedMessageConfiguration(string connectionStr
                 ..pdfGenerator.AzureServiceBusConfiguration?.Topics ?? [],
                 ..pdfIngestion.AzureServiceBusConfiguration?.Topics ?? [],
                 ..pdfSignatureValidation.AzureServiceBusConfiguration?.Topics ?? [],
+                ..pdfHashSigning.AzureServiceBusConfiguration?.Topics ?? [],
                 ..templateEngine.AzureServiceBusConfiguration?.Topics ?? [],
                 ..sms.AzureServiceBusConfiguration?.Topics ?? [],
                 PaymentConstants.LifecycleTopic,

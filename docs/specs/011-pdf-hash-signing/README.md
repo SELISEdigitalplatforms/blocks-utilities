@@ -291,6 +291,12 @@ None.
 - Signer cache: unit tests for hit within the window, eviction at the bound, and clear on
   re-issue (AC-18, AC-19).
 - TTL expiry (AC-17) is verified by asserting the index definition, not by waiting.
+- Build note, 2026-12-02 (step 7): nothing in this repository sets bus prefetch or concurrency
+  and Genesis documents no knob for it, so the limit of 8 is a gate inside the consumer
+  (`WorkerConcurrency`), not a bus setting. The job write is the run-guarded one; the audit
+  records are inserted after it and carry the `RunId`, so a superseded run writes neither, and a
+  record insert that fails after the job is Completed is logged as an audit gap rather than
+  undoing a delivered signature. Retries are three with a doubling backoff from two seconds.
 - AC-6 is a manual check on dev with a PDF prepared by the Signature app, recorded in the PR.
 
 ## Decisions log
