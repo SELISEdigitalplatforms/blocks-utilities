@@ -1,7 +1,9 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
 
   <ItemGroup>
+    <PackageReference Include="BouncyCastle.Cryptography" />
     <PackageReference Include="coverlet.collector" />
+    <PackageReference Include="Portable.BouncyCastle" ExcludeAssets="compile" />
     <PackageReference Include="FluentAssertions" />
     <PackageReference Include="JUnitLogger" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" />

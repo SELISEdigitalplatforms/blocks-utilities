@@ -270,6 +270,12 @@ None.
 
 ## Testing Decisions
 
+- Build note, 2026-12-02 (step 2): a signer certificate is stored as base64 DER, not PKCS#12,
+  since the key is its own PEM secret; reads also accept PEM and the TSP's base64-of-PEM key.
+  Key Vault has no create-if-absent write, so two instances issuing the same new signer at once
+  may both write; each re-reads afterwards and settles on the version Key Vault holds. The key is
+  written before the certificate so a crash between the two reads as "no signer yet". The
+  `IKeyVaultSecretGateway` moved from Payment to `Utility.DomainService/Shared/KeyVault` (step 1).
 - CMS builder: unit tests against a generated test chain, asserting the attribute set, the chain
   order and the message digest (AC-5). The TSA is a fake returning a pre-built token, plus one
   negative test for an imprint mismatch (AC-9).
