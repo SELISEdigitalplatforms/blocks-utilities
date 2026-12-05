@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { CountrySelect } from "../components/country-select";
 import { AlertCircle, Building2, CheckCircle2, Upload, X } from "lucide-react";
 import { useParams } from "react-router";
 import { useProjectStore, useT, tStatic } from "@seliseblocks/genesis-os";
@@ -456,12 +457,11 @@ export const SubscriptionMerchantProfilePage = () => {
 
           <div className="flex flex-col gap-2">
             <Label htmlFor="merchantCountryCode">{t("MERCHANT_PROFILE_PAGE.COUNTRY_CODE")}</Label>
-            <Input
+            <CountrySelect
               id="merchantCountryCode"
               value={form.countryCode}
-              onChange={(event) => set("countryCode")(event.target.value)}
-              maxLength={2}
-              placeholder="CH"
+              onChange={set("countryCode")}
+              placeholder={t("MERCHANT_PROFILE_PAGE.COUNTRY_PLACEHOLDER")}
             />
             <p className="text-xs text-muted-foreground">{t("MERCHANT_PROFILE_PAGE.COUNTRY_CODE_HINT")}</p>
           </div>

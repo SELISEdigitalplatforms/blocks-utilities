@@ -148,7 +148,7 @@ describe("billing profile page", () => {
     );
   });
 
-  it("submits trimmed values and normalises the country code", async () => {
+  it("picks the country by name and sends its ISO code", async () => {
     const mutate = vi.fn();
     useBillingProfile.mockReturnValue({
       data: profile({ address: null, taxRegistrationId: null }),
@@ -159,15 +159,16 @@ describe("billing profile page", () => {
 
     renderPage();
 
-    const countryCode = await screen.findByLabelText("Country code");
-    await userEvent.type(countryCode, "ch");
+    // Bangladesh is BD. A typed code let it be saved as BA, which is Bosnia and Herzegovina.
+    await userEvent.click(await screen.findByRole("combobox", { name: "Country" }));
+    await userEvent.click(screen.getByRole("option", { name: "Bangladesh (BD)" }));
     await userEvent.click(screen.getByRole("button", { name: "Save billing profile" }));
 
     await waitFor(() => expect(mutate).toHaveBeenCalled());
 
     const [request] = mutate.mock.calls[0];
     expect(request.legalName).toBe("Northwind Trading AG");
-    expect(request.address.countryCode).toBe("CH");
+    expect(request.address.countryCode).toBe("BD");
   });
 
   it("loads the stored email language and sends an edited one trimmed", async () => {

@@ -32,6 +32,8 @@ public sealed class UpdateBillingProfileRequestValidator :
             RuleFor(request => request.Address!.CountryCode)
                 .Length(2)
                 .Matches("^[A-Za-z]{2}$")
+                .Must(IsoCountryCodes.IsAssigned)
+                .WithMessage("'Country Code' must be an ISO 3166-1 country code.")
                 .When(request => !string.IsNullOrWhiteSpace(request.Address!.CountryCode));
         });
     }
