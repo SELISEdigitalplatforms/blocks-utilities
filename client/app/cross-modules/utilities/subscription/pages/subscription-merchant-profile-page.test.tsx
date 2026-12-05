@@ -154,7 +154,8 @@ describe("merchant profile page", () => {
     const user = userEvent.setup();
     await user.clear(await screen.findByDisplayValue("Northwind Software GmbH"));
     await user.type(screen.getByLabelText("Legal name"), "  Contoso SA  ");
-    await user.type(screen.getByLabelText("Country code"), "ch");
+    await user.click(screen.getByRole("combobox", { name: "Country" }));
+    await user.click(screen.getByRole("option", { name: "Switzerland (CH)" }));
     await user.click(screen.getByRole("button", { name: /save merchant profile/i }));
 
     expect(mutate).toHaveBeenCalledTimes(1);
