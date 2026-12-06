@@ -2365,6 +2365,14 @@ public sealed partial class SubscriptionFinancialDocumentIssuer : ISubscriptionF
 
         var label = item is not null ? $"{terms.Subject.PlanName} — {item.UnitLabel}" : terms.Subject.PlanName;
 
+        // Says what the deduction is in the customer's words: time they already paid for, up to the
+        // last day it covers. "Unused time on the previous quantity" was read as a mystery charge.
+        var until = remaining.EndUtc == default
+            ? string.Empty
+            : string.Create(
+                CultureInfo.InvariantCulture,
+                $" until {LastDayOf(remaining):dd.MM.yyyy}");
+
         return
         [
             new FinancialDocumentLine
@@ -2378,8 +2386,8 @@ public sealed partial class SubscriptionFinancialDocumentIssuer : ISubscriptionF
             new FinancialDocumentLine
             {
                 Description = chargeKind == SubscriptionChargeKind.PlanChange
-                    ? "Unused time on the previous plan"
-                    : "Unused time on the previous quantity",
+                    ? $"Already paid on the previous plan{until}"
+                    : $"Already paid{until}",
                 Quantity = outgoingQuantity,
                 UnitAmountMinor = flat
                     ? settlement.Outgoing.GrossAmountMinor
@@ -2388,6 +2396,15 @@ public sealed partial class SubscriptionFinancialDocumentIssuer : ISubscriptionF
                 Period = remaining
             }
         ];
+    }
+
+    /// <summary>The last local day a period covers: its end is the first day it no longer does.</summary>
+    private static DateOnly LastDayOf(FinancialDocumentPeriod period)
+    {
+        var start = LocalDay(period.StartUtc, period.TimeZoneId);
+        var end = LocalDay(period.EndUtc, period.TimeZoneId);
+
+        return end > start ? end.AddDays(-1) : start;
     }
 
     private static List<FinancialDocumentLine> PeriodLines(

@@ -553,6 +553,8 @@ public sealed class SubscriptionFinancialDocumentIssuerTests
         given.UnitAmountMinor.Should().Be(1_200);
         given.AmountMinor.Should().Be(-805);
         given.Period!.LocalStart.Should().Be("2026-08-25");
+        given.Description.Should().Be("Already paid until 31.12.2026",
+            "the deduction is time the customer already paid for, up to the last day it covers");
 
         document.Lines.Sum(line => line.AmountMinor).Should().Be(3_220);
     }
