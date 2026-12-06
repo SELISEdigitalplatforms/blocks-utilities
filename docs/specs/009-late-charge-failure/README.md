@@ -113,7 +113,7 @@ Decided by Fahad, 2026-12-06. Replaces decision 3's usage bullet and §2's usage
 
 ### Decisions
 
-1. **The first failure hands the overage to dunning.** A declined overage charge, or one that fails after it was applied (§1's watch), opens the subscription's outstanding settlement, or adds to the one already open, exactly as a failed upgrade or seat charge does. The subscription goes `PastDue`, the existing dunning retries it (`DunningMaxAttempts`, `DunningRetryIntervalHours`), and the last failed attempt moves it to `Unpaid`. The overage-only retries are removed.
+1. **The first failure hands the overage to dunning.** A declined overage charge, or one that fails after it was applied (§1's watch, see "Late failure" below), opens the subscription's outstanding settlement, or adds to the one already open, exactly as a failed upgrade or seat charge does. The subscription goes `PastDue`, the existing dunning retries it (`DunningMaxAttempts`, `DunningRetryIntervalHours`), and the last failed attempt moves it to `Unpaid`. The overage-only retries are removed.
 2. **No card on file** when the overage charge is due: the subscription goes straight to `Unpaid`, the same as a renewal with no card (no `PastDue`, no retries). A card added later recovers it through the existing Unpaid recovery, which collects the outstanding amount first.
 3. **From now on only.** Overage invoices that are already `Abandoned` stay as they are. There is no backfill.
 4. **Offline (invoice-billed) subscriptions are not affected.** Their overage is still recorded as an unpaid invoice (`RecordedOffline`) and never charged (spec 006).
@@ -133,17 +133,25 @@ Example, monthly usage period ending 31 January, default options: on 1 February 
 - Idempotency. The same usage invoice is never added twice, even if the charge work runs again after a crash.
 - Settling the invoice. When the settlement retry succeeds, each listed usage invoice is marked `Charged` with the settlement's payment id, and the usage charge document is announced for it (`AnnounceChargeAsync`, `SubscriptionChargeKind.Usage`). Nothing else ever charged that invoice, so without this no invoice would be issued for the overage.
 
+**Late failure through the watch.** An overage payment that fails after it was applied takes exactly the path a failed plan change takes: `RecordLateChargeFailureAsync` opens the settlement from the failed payment. Its usage invoice stays `Charged`, because its document was already issued when it was charged, and is not added to `UsageInvoiceIds`; §4 credits that document if the money is never collected.
+
 **A new usage invoice state.** `SubscriptionUsageInvoiceState.Outstanding = 5`: the amount now sits in the subscription's outstanding settlement. It is written in the same step that opens or extends the settlement. It is terminal for the usage invoice processor: the invoice is never charged again on its own. It moves to `Charged` only through the settlement as described above. Reports that list retrying invoices (`ListRetryingUsageInvoicesAsync`) do not include it, because the retrying now happens on the subscription.
 
 **Where it is called.**
 
 - `SubscriptionUsageRatingProcessor.ChargeInvoiceAsync`: both the no-payment-method branch and the declined branch call the new handover instead of `FailAttemptAsync`.
-- `SubscriptionChargeSettlementWatcher`: the usage branch hands over instead of reopening the invoice for another usage attempt.
-- `FailAttemptAsync`, `TryReopenChargedAsync`'s usage use, and the `UsageRatingFailed` event are removed if nothing else uses them.
+- `SubscriptionChargeSettlementWatcher`: the usage branch is removed, so a failed overage payment goes to `RecordLateChargeFailureAsync` like every other kind.
+- `FailAttemptAsync` and `TryReopenChargedAsync` are removed. `UsageRatingFailed` stays: it is still emitted when an invoice is abandoned because the subscription is no longer live.
 
-**Statuses that do not change.** A `Trialing`, cancelled or already `Unpaid` subscription follows §2's existing rule: the failure is recorded and the status does not change. For `Unpaid`, the amount is still added to the settlement, so the Unpaid recovery collects it.
+**Other statuses.**
 
-**A subscription that is gone.** Unchanged: the usage invoice is marked `Abandoned`.
+- `Unpaid`: the amount is added to the settlement and the status stays `Unpaid`, so the Unpaid recovery collects it.
+- `Trialing`: no settlement. A paid settlement moves the subscription to `Active`, which would end the trial early, so the invoice stays `Pending` and is charged again every `DunningRetryIntervalHours` until the trial has converted; from then on the rules above apply.
+- Cancelled, incomplete, or gone: nothing to collect against; the usage invoice is marked `Abandoned` and `UsageRatingFailed` is emitted.
+
+**A handover that does not stick.** Every settlement write is compare-and-set on status. If it loses a race, the invoice stays `Pending` and is charged again after `DunningRetryIntervalHours`, on a fresh idempotency key.
+
+**A worker that dies mid-handover.** The settlement is written before the invoice is marked `Outstanding`. If the worker dies in between, the next charge attempt finds the invoice id already in the settlement, marks it `Outstanding`, and does not charge it.
 
 **Notifications (§5).** The overage failure raises the same `SubscriptionChargeFailed` event, with kind `Usage` and the amount, so customer and admin are told on the first failure.
 
@@ -166,7 +174,10 @@ Example, monthly usage period ending 31 January, default options: on 1 February 
 - All dunning attempts fail: `Unpaid`, entitlements stop.
 - Overage fails while a plan-change settlement is already open: one settlement, both amounts, both invoice ids.
 - The same overage charge work runs twice: the amount is added once.
-- Late failure through the watch: same result as a decline.
+- Late failure through the watch: same result as a failed plan change; the invoice stays `Charged`.
+- Trial: invoice stays pending and is retried; no settlement.
+- Lost race: invoice rescheduled, not marked outstanding.
+- Worker died after writing the settlement: no second charge.
 - Offline subscription: still `RecordedOffline`, status unchanged.
 
 ### Open questions
