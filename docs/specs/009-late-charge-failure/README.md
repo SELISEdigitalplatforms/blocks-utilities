@@ -153,6 +153,13 @@ Example, monthly usage period ending 31 January, default options: on 1 February 
 
 **A worker that dies mid-handover.** The settlement is written before the invoice is marked `Outstanding`. If the worker dies in between, the next charge attempt finds the invoice id already in the settlement, marks it `Outstanding`, and does not charge it.
 
+**Concurrent writes to the settlement (#882).** The settlement can be written at the same time by the dunning retry and by a new failure adding to it. Writes were compare-and-set on status only, so a retry that succeeded could clear an amount added while its charge was in flight. Rules:
+
+- `OutstandingSettlement.Revision` goes up by one on every write. Every write that sets or clears the settlement is conditional on the `SettlementId` and `Revision` it read (or on there being no settlement, when it opens one). A settlement stored before this change reads as revision 0.
+- **Adding** (an overage or a late failure) that loses the race: the overage invoice is charged again later, exactly as a lost status race. A late failure re-reads the subscription and adds again, up to three times.
+- **A declined retry** that loses the race is not written again. The new failure that won already moved the revision, and the retry's idempotency key includes the revision (`settlement:{SettlementId}:r{Revision}:{AttemptCount}`), so the next retry is a new key even though this attempt count was not saved.
+- **A paid retry** that loses the race does not clear. It re-reads the settlement and subtracts exactly what it charged (every amount field, and the usage invoice ids it carried), keeping the subscription's status and dunning count, so the next dunning attempt collects only what was added. The overage invoices it paid are settled and documented as usual.
+
 **Notifications (§5).** The overage failure raises the same `SubscriptionChargeFailed` event, with kind `Usage` and the amount, so customer and admin are told on the first failure.
 
 ### Configuration
