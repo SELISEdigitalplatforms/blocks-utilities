@@ -180,7 +180,7 @@ jobs:
       SKIP_QUALITY_GATE: false
       # Optional: Custom NuGet sources (defaults to NuGet.org + nuget.seliseblocks.com)
       # Only specify if you need additional sources (comma-separated)
-      # NUGET_SOURCES: "https://api.nuget.org/v3/index.json,https://nuget.seliseblocks.com/nuget,https://custom-feed.com"
+      # NUGET_SOURCES: "https://api.nuget.org/v3/index.json,https://nuget.seliseblocks.com/v3/index.json,https://custom-feed.com"
     secrets:
       SONAR_TOKEN: ${{ secrets.SONAR_TOKEN_GLOBAL }}
       SELISE_GITHUB_PAT: ${{ secrets.SELISE_GITHUB_PAT }}
@@ -205,7 +205,7 @@ jobs:
       SOLUTION_NAME: ${{ needs.initialization.outputs.solution_name }}
 
       # NuGet Configuration (uses defaults: public NuGet + nuget.seliseblocks.com)
-      # NUGET_SOURCES: "https://api.nuget.org/v3/index.json https://nuget.seliseblocks.com/nuget"
+      # NUGET_SOURCES: "https://api.nuget.org/v3/index.json https://nuget.seliseblocks.com/v3/index.json"
 
       # SBOM Tool Configuration
       # SBOM_TOOL: "cdxgen" # Options: "cdxgen" (recommended), "cyclonedx-dotnet"
