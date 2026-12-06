@@ -1568,6 +1568,13 @@ public sealed class SubscriptionRenewalService : ISubscriptionRenewalService
         return true;
     }
 
+    private static bool IsEmpty(OutstandingSettlement settlement) =>
+        settlement is
+        {
+            AmountMinor: 0, NetAmountMinor: 0, TaxAmountMinor: 0, GrossAmountMinor: 0,
+            BuiltInDiscountMinor: 0, PromotionalDiscountMinor: 0, UsageInvoiceIds.Count: 0
+        };
+
     /// <summary>Whether a stored settlement still holds everything a paid retry charged.</summary>
     private static bool Contains(OutstandingSettlement current, OutstandingSettlement paid) =>
         current.AmountMinor >= paid.AmountMinor &&
@@ -1639,11 +1646,31 @@ public sealed class SubscriptionRenewalService : ISubscriptionRenewalService
             }
 
             var basis = SettlementBasis.Of(current);
+            current.AmountMinor -= paid.AmountMinor;
+            current.NetAmountMinor -= paid.NetAmountMinor;
+            current.TaxAmountMinor -= paid.TaxAmountMinor;
+            current.GrossAmountMinor -= paid.GrossAmountMinor;
+            current.BuiltInDiscountMinor -= paid.BuiltInDiscountMinor;
+            current.PromotionalDiscountMinor -= paid.PromotionalDiscountMinor;
+            current.UsageInvoiceIds.RemoveAll(paid.UsageInvoiceIds.Contains);
 
-            if (current.AmountMinor == paid.AmountMinor)
+            if (IsEmpty(current))
             {
-                // Same amount, newer revision: only an attempt count moved (a concurrent declined
-                // retry), so what was paid is all that was owed.
+                // Nothing was added, only an attempt count moved (a concurrent declined retry): what
+                // was paid is all that was owed. Never from a status a retry could not settle from,
+                // so an ended subscription is not brought back to Active.
+                if (stored.Status is not (SubscriptionStatus.PastDue or SubscriptionStatus.Unpaid))
+                {
+                    _logger.LogError(
+                        "A paid outstanding settlement was not cleared because the subscription is no " +
+                        "longer in dunning SubscriptionId={SubscriptionId} Status={Status} PaymentId={PaymentId}",
+                        PaymentLogValue.Id(subscription.ItemId),
+                        PaymentLogValue.Label(stored.Status.ToString()),
+                        PaymentLogValue.Id(paymentDetailId));
+
+                    return false;
+                }
+
                 var cleared = await _subscriptions.TryTransitionAsync(
                     subscription.TenantId,
                     subscription.ItemId,
@@ -1674,14 +1701,6 @@ public sealed class SubscriptionRenewalService : ISubscriptionRenewalService
 
                 continue;
             }
-
-            current.AmountMinor -= paid.AmountMinor;
-            current.NetAmountMinor -= paid.NetAmountMinor;
-            current.TaxAmountMinor -= paid.TaxAmountMinor;
-            current.GrossAmountMinor -= paid.GrossAmountMinor;
-            current.BuiltInDiscountMinor -= paid.BuiltInDiscountMinor;
-            current.PromotionalDiscountMinor -= paid.PromotionalDiscountMinor;
-            current.UsageInvoiceIds.RemoveAll(paid.UsageInvoiceIds.Contains);
 
             var deducted = await _subscriptions.TryTransitionAsync(
                 subscription.TenantId,
