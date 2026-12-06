@@ -218,7 +218,7 @@ When the period fee is not due yet (for example, an overage settlement opened mi
 
 **Rule: a charge lease on the subscription.**
 
-- Before charging, `RenewAsync` claims the subscription: one conditional write sets `ChargeLeaseId` (new per run) and `ChargeLeaseUntilUtc` (now + 5 minutes). The write applies only when there is no lease or the old one has expired. It returns the subscription as stored now, and the run works from that copy, not from the one its caller read.
+- Before charging, `RenewAsync` claims the subscription: one conditional write sets `ChargeLeaseId` (new per run) and `ChargeLeaseUntilUtc` (now + 5 minutes). The write applies only when there is no live lease (none, or the old one expired) **and** the subscription is still stored as the caller read it: same status, dunning count, period end, and settlement id and revision. If another run changed any of them, the caller's decision to charge may be stale, so the lease is refused like a held one and the caller retries from a fresh read. `RenewAsync` has no due-check of its own (callers decide, and the simulation harness renews early on purpose), so it can't re-check a fresh copy itself. And transitions don't move `Version`, so these fields are compared directly.
 - The lease is released in a `finally` block, conditional on its own `ChargeLeaseId`, so a run never releases another run's lease.
 - A crashed run's lease expires on its own after 5 minutes. That is well above the gateway's request timeout, so a live charge can't outlast its lease.
 - `RecoverAsync` goes through `RenewAsync`, so it takes the lease too.
