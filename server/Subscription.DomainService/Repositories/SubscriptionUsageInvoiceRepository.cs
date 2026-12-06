@@ -68,6 +68,16 @@ public sealed class SubscriptionUsageInvoiceRepository : ISubscriptionUsageInvoi
                     periodKey)))
             .FirstOrDefaultAsync(cancellationToken);
 
+    public async Task<SubscriptionUsageInvoice?> GetByIdAsync(
+        string tenantId,
+        string invoiceId,
+        CancellationToken cancellationToken) =>
+        await Invoices(tenantId)
+            .Find(Builders<SubscriptionUsageInvoice>.Filter.And(
+                TenantFilter(tenantId),
+                Builders<SubscriptionUsageInvoice>.Filter.Eq(invoice => invoice.ItemId, invoiceId)))
+            .FirstOrDefaultAsync(cancellationToken);
+
     public async Task<IReadOnlyList<SubscriptionUsageInvoice>> ListBySubscriptionAsync(
         string tenantId,
         string subscriptionId,
@@ -166,12 +176,28 @@ public sealed class SubscriptionUsageInvoiceRepository : ISubscriptionUsageInvoi
         return result.ModifiedCount == 1;
     }
 
-    public async Task<bool> TryReopenChargedAsync(
+    public async Task<bool> TryMarkOutstandingAsync(
+        string tenantId,
+        string invoiceId,
+        string? failureReason,
+        CancellationToken cancellationToken)
+    {
+        var result = await Invoices(tenantId).UpdateOneAsync(
+            PendingFilter(tenantId, invoiceId),
+            Builders<SubscriptionUsageInvoice>.Update
+                .Set(invoice => invoice.State, SubscriptionUsageInvoiceState.Outstanding)
+                .Set(invoice => invoice.NextAttemptAtUtc, null)
+                .Set(invoice => invoice.LastError, Shorten(failureReason))
+                .Set(invoice => invoice.LastUpdatedDateUtc, DateTime.UtcNow),
+            cancellationToken: cancellationToken);
+
+        return result.ModifiedCount == 1;
+    }
+
+    public async Task<bool> TryMarkSettledAsync(
         string tenantId,
         string invoiceId,
         string paymentDetailId,
-        DateTime nextAttemptAtUtc,
-        string? failureReason,
         CancellationToken cancellationToken)
     {
         var result = await Invoices(tenantId).UpdateOneAsync(
@@ -179,15 +205,10 @@ public sealed class SubscriptionUsageInvoiceRepository : ISubscriptionUsageInvoi
                 TenantFilter(tenantId),
                 Builders<SubscriptionUsageInvoice>.Filter.Eq(invoice => invoice.ItemId, invoiceId),
                 Builders<SubscriptionUsageInvoice>.Filter.Eq(
-                    invoice => invoice.State, SubscriptionUsageInvoiceState.Charged),
-                Builders<SubscriptionUsageInvoice>.Filter.Eq(
-                    invoice => invoice.PaymentDetailId, paymentDetailId)),
+                    invoice => invoice.State, SubscriptionUsageInvoiceState.Outstanding)),
             Builders<SubscriptionUsageInvoice>.Update
-                .Set(invoice => invoice.State, SubscriptionUsageInvoiceState.Pending)
-                .Set(invoice => invoice.PaymentDetailId, null)
-                .Inc(invoice => invoice.AttemptCount, 1)
-                .Set(invoice => invoice.NextAttemptAtUtc, nextAttemptAtUtc)
-                .Set(invoice => invoice.LastError, Shorten(failureReason))
+                .Set(invoice => invoice.State, SubscriptionUsageInvoiceState.Charged)
+                .Set(invoice => invoice.PaymentDetailId, paymentDetailId)
                 .Set(invoice => invoice.LastUpdatedDateUtc, DateTime.UtcNow),
             cancellationToken: cancellationToken);
 

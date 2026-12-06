@@ -409,7 +409,9 @@ public sealed class SubscriptionRenewalServiceTests
         ISubscriptionWorkScheduler? scheduler = null,
         bool withUsage = false,
         ISubscriptionDiscountRepository? discounts = null,
-        ICurrencyMinorUnitResolver? minorUnits = null) => new(
+        ICurrencyMinorUnitResolver? minorUnits = null,
+        ISubscriptionUsageInvoiceRepository? usageInvoices = null,
+        ISubscriptionFinancialDocumentAnnouncer? documents = null) => new(
         _subscriptions.Object,
         _billingAccounts.Object,
         _gateway.Object,
@@ -420,10 +422,12 @@ public sealed class SubscriptionRenewalServiceTests
         _time,
         audit: null,
         scheduler: scheduler,
+        documents: documents,
         usage: withUsage ? _usage.Object : null,
         allowances: withUsage ? new MeterAllowanceResolver(_usage.Object) : null,
         discounts: discounts,
-        minorUnits: minorUnits);
+        minorUnits: minorUnits,
+        usageInvoices: usageInvoices);
 
     // ---- Re-snapshotting a converted trial's allowance ----------------------------------------
 
@@ -1670,7 +1674,9 @@ public sealed class SubscriptionRenewalServiceTests
 
         _transition!.NewStatus.Should().Be(SubscriptionStatus.Unpaid);
         _transition.ClearOutstandingSettlement.Should().BeFalse();
-        _transition.OutstandingSettlement.Should().BeNull();
+        // Rewritten rather than left alone, so the advanced attempt count survives into recovery.
+        _transition.OutstandingSettlement!.SettlementId
+            .Should().Be(subscription.OutstandingSettlement!.SettlementId);
     }
 
     [Fact]
@@ -1690,6 +1696,213 @@ public sealed class SubscriptionRenewalServiceTests
             It.IsAny<CancellationToken>()), Times.Exactly(2));
         _transition!.ExpectedStatus.Should().Be(SubscriptionStatus.Active);
         _transition.Event!.EventType.Should().Be(SubscriptionConstants.SubscriptionRenewed);
+    }
+
+    // ---- Spec 009 Amendment 1: a failed overage charge goes to dunning --------------------------
+
+    /// <summary>Reads the subscription back as the last transition left it, as the database would.</summary>
+    private void ReadsBackLastTransition(SubscriptionDetail subscription) =>
+        _subscriptions
+            .Setup(repository => repository.GetByIdAsync(TenantId, "sub-1", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(() =>
+            {
+                subscription.OutstandingSettlement =
+                    _transition?.OutstandingSettlement ?? subscription.OutstandingSettlement;
+
+                return subscription;
+            });
+
+    private static SubscriptionUsageInvoice OverageInvoice(string id = "inv-1", string periodKey = "M20260801T000000Z") => new()
+    {
+        ItemId = id,
+        TenantId = TenantId,
+        SubscriptionId = "sub-1",
+        PeriodKey = periodKey,
+        CurrencyCode = "CHF",
+        TotalAmountMinor = 2_160,
+        NetAmountMinor = 2_000,
+        TaxAmountMinor = 160,
+        DiscountAmountMinor = 0,
+        Lines = [new UsageInvoiceLine { AmountMinor = 2_000 }],
+        State = SubscriptionUsageInvoiceState.Pending,
+        CorrelationId = "corr-usage"
+    };
+
+    [Fact]
+    public async Task A_declined_overage_opens_a_settlement_and_moves_active_to_past_due()
+    {
+        var subscription = NewSubscription(SubscriptionStatus.Active);
+        ReadsBackLastTransition(new SubscriptionDetail { ItemId = "sub-1", TenantId = TenantId });
+
+        var outcome = await Service().RecordUsageChargeFailureAsync(
+            subscription, OverageInvoice(), hasPaymentMethod: true, CancellationToken.None);
+
+        outcome.Should().Be(UsageChargeFailureOutcome.HandedOver);
+        _transition!.NewStatus.Should().Be(SubscriptionStatus.PastDue);
+        _transition.DunningAttemptCount.Should().Be(1);
+        var settlement = _transition.OutstandingSettlement!;
+        settlement.AmountMinor.Should().Be(2_160);
+        settlement.NetAmountMinor.Should().Be(2_000);
+        settlement.TaxAmountMinor.Should().Be(160);
+        settlement.GrossAmountMinor.Should().Be(2_000);
+        settlement.UsageInvoiceIds.Should().Equal("inv-1");
+        settlement.OrderId.Should().Be(
+            SubscriptionConstants.UsageInvoiceOrderIdFor("sub-1", "M20260801T000000Z"));
+    }
+
+    [Fact]
+    public async Task An_overage_with_no_card_moves_straight_to_unpaid_and_keeps_the_amount()
+    {
+        var subscription = NewSubscription(SubscriptionStatus.Active);
+        ReadsBackLastTransition(new SubscriptionDetail { ItemId = "sub-1", TenantId = TenantId });
+
+        var outcome = await Service().RecordUsageChargeFailureAsync(
+            subscription, OverageInvoice(), hasPaymentMethod: false, CancellationToken.None);
+
+        outcome.Should().Be(UsageChargeFailureOutcome.HandedOver);
+        _transition!.NewStatus.Should().Be(SubscriptionStatus.Unpaid);
+        _transition.OutstandingSettlement!.AmountMinor.Should().Be(2_160);
+        _transition.Event!.EventType.Should().Be(SubscriptionConstants.SubscriptionUnpaid);
+    }
+
+    [Fact]
+    public async Task An_overage_adds_to_a_settlement_already_open()
+    {
+        var subscription = NewSubscription(SubscriptionStatus.PastDue);
+        subscription.DunningAttemptCount = 1;
+        subscription.OutstandingSettlement = Outstanding();
+        ReadsBackLastTransition(new SubscriptionDetail { ItemId = "sub-1", TenantId = TenantId });
+
+        await Service().RecordUsageChargeFailureAsync(
+            subscription, OverageInvoice(), hasPaymentMethod: true, CancellationToken.None);
+
+        var settlement = _transition!.OutstandingSettlement!;
+        settlement.SettlementId.Should().Be("settle-1");
+        settlement.AmountMinor.Should().Be(8_900 + 2_160);
+        settlement.OrderId.Should().Be("order-9", "the settlement keeps the order it was opened with");
+        settlement.UsageInvoiceIds.Should().Equal("inv-1");
+        _transition.DunningAttemptCount.Should().Be(2);
+    }
+
+    [Fact]
+    public async Task The_same_overage_is_never_added_twice()
+    {
+        var subscription = NewSubscription(SubscriptionStatus.PastDue);
+        subscription.OutstandingSettlement = Outstanding();
+        subscription.OutstandingSettlement.UsageInvoiceIds.Add("inv-1");
+
+        var outcome = await Service().RecordUsageChargeFailureAsync(
+            subscription, OverageInvoice(), hasPaymentMethod: true, CancellationToken.None);
+
+        outcome.Should().Be(UsageChargeFailureOutcome.HandedOver);
+        _transition.Should().BeNull();
+        subscription.OutstandingSettlement.AmountMinor.Should().Be(8_900);
+    }
+
+    [Fact]
+    public async Task An_overage_during_a_trial_is_charged_again_later_rather_than_settled()
+    {
+        var outcome = await Service().RecordUsageChargeFailureAsync(
+            NewSubscription(SubscriptionStatus.Trialing), OverageInvoice(), hasPaymentMethod: true,
+            CancellationToken.None);
+
+        outcome.Should().Be(UsageChargeFailureOutcome.Retry);
+        _transition.Should().BeNull();
+    }
+
+    [Theory]
+    [InlineData(SubscriptionStatus.Canceled)]
+    [InlineData(SubscriptionStatus.Incomplete)]
+    public async Task An_overage_on_a_subscription_that_is_not_live_is_not_collectable(SubscriptionStatus status)
+    {
+        var outcome = await Service().RecordUsageChargeFailureAsync(
+            NewSubscription(status), OverageInvoice(), hasPaymentMethod: true, CancellationToken.None);
+
+        outcome.Should().Be(UsageChargeFailureOutcome.NotCollectable);
+        _transition.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task A_handover_whose_write_lost_a_race_asks_to_be_charged_again()
+    {
+        _subscriptions
+            .Setup(repository => repository.TryTransitionAsync(
+                TenantId, "sub-1", It.IsAny<SubscriptionTransition>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(false);
+        _subscriptions
+            .Setup(repository => repository.GetByIdAsync(TenantId, "sub-1", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(NewSubscription(SubscriptionStatus.PastDue));
+
+        var outcome = await Service().RecordUsageChargeFailureAsync(
+            NewSubscription(SubscriptionStatus.Active), OverageInvoice(), hasPaymentMethod: true,
+            CancellationToken.None);
+
+        outcome.Should().Be(UsageChargeFailureOutcome.Retry);
+    }
+
+    [Fact]
+    public async Task A_paid_settlement_marks_its_overage_charged_and_documents_it_from_the_invoice()
+    {
+        var usageInvoices = new Mock<ISubscriptionUsageInvoiceRepository>();
+        var documents = new Mock<ISubscriptionFinancialDocumentAnnouncer>();
+        var order = new List<string>();
+        var outstandingInvoice = OverageInvoice();
+        outstandingInvoice.State = SubscriptionUsageInvoiceState.Outstanding;
+        usageInvoices
+            .Setup(repository => repository.GetByIdAsync(TenantId, "inv-1", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(outstandingInvoice);
+        usageInvoices
+            .Setup(repository => repository.TryMarkSettledAsync(TenantId, "inv-1", "pay-1", It.IsAny<CancellationToken>()))
+            .Callback(() => order.Add("settle"))
+            .ReturnsAsync(true);
+        SubscriptionDocumentSource? recorded = null;
+        _subscriptions
+            .Setup(repository => repository.TryAppendDocumentSourceAsync(
+                TenantId, "sub-1", It.IsAny<SubscriptionDocumentSource>(), It.IsAny<CancellationToken>()))
+            .Callback<string, string, SubscriptionDocumentSource, CancellationToken>((_, _, source, _) =>
+            {
+                recorded = source;
+                order.Add("record");
+            })
+            .ReturnsAsync(true);
+
+        var subscription = NewSubscription(SubscriptionStatus.PastDue);
+        subscription.DunningAttemptCount = 1;
+        subscription.OutstandingSettlement = Outstanding(amountMinor: 8_900 + 2_160);
+        subscription.OutstandingSettlement.UsageInvoiceIds.Add("inv-1");
+        subscription.CurrentPeriodEndUtc = _time.GetUtcNow().UtcDateTime.AddDays(10);
+
+        await Service(usageInvoices: usageInvoices.Object, documents: documents.Object)
+            .RenewAsync(subscription, CancellationToken.None);
+
+        _charge!.AmountMinor.Should().Be(8_900 + 2_160);
+        _transition!.NewStatus.Should().Be(SubscriptionStatus.Active);
+        order.Should().Equal(["record", "settle"]);
+        recorded!.ChargeKind.Should().Be(SubscriptionChargeKind.Usage);
+        recorded.SettledByPaymentDetailId.Should().Be("pay-1");
+        recorded.PaymentDetailId.Should().BeNull("the payment also covers a plan-change amount");
+        recorded.Amounts!.TotalMinor.Should().Be(2_160, "only the overage's own figures are documented");
+        recorded.SourceKey.Should().Be(
+            FinancialDocumentSourceKey.ForSettledUsage("sub-1", "M20260801T000000Z"));
+        documents.Verify(announcer => announcer.RequestPendingAsync(
+            subscription, It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task A_paid_settlement_with_no_overage_documents_nothing_new()
+    {
+        var usageInvoices = new Mock<ISubscriptionUsageInvoiceRepository>();
+        var documents = new Mock<ISubscriptionFinancialDocumentAnnouncer>();
+        var subscription = NewSubscription(SubscriptionStatus.PastDue);
+        subscription.DunningAttemptCount = 1;
+        subscription.OutstandingSettlement = Outstanding();
+        subscription.CurrentPeriodEndUtc = _time.GetUtcNow().UtcDateTime.AddDays(10);
+
+        await Service(usageInvoices: usageInvoices.Object, documents: documents.Object)
+            .RenewAsync(subscription, CancellationToken.None);
+
+        usageInvoices.VerifyNoOtherCalls();
+        documents.VerifyNoOtherCalls();
     }
 
     private sealed class OptionsStub : IOptionsMonitor<SubscriptionOptions>

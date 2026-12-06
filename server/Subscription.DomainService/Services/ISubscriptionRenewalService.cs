@@ -30,4 +30,28 @@ public interface ISubscriptionRenewalService
         SubscriptionDetail subscription,
         PaymentDetail payment,
         CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Spec 009 Amendment 1: adds a usage invoice whose charge failed to the subscription's outstanding
+    /// settlement and moves the subscription into dunning — PastDue, or Unpaid straight away when it
+    /// has no card. The caller marks the invoice to match the outcome.
+    /// </summary>
+    Task<UsageChargeFailureOutcome> RecordUsageChargeFailureAsync(
+        SubscriptionDetail subscription,
+        SubscriptionUsageInvoice invoice,
+        bool hasPaymentMethod,
+        CancellationToken cancellationToken);
+}
+
+/// <summary>What became of a usage invoice whose charge failed.</summary>
+public enum UsageChargeFailureOutcome
+{
+    /// <summary>The amount is in the subscription's outstanding settlement.</summary>
+    HandedOver,
+
+    /// <summary>Not now: a trial, or the write lost a race. Charge the invoice again later.</summary>
+    Retry,
+
+    /// <summary>The subscription is no longer live, so there is nothing to collect against.</summary>
+    NotCollectable
 }

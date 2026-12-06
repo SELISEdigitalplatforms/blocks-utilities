@@ -60,8 +60,10 @@ public sealed class SubscriptionRenewalService : ISubscriptionRenewalService
         ISubscriptionUsageRepository? usage = null,
         IMeterAllowanceResolver? allowances = null,
         ISubscriptionDiscountRepository? discounts = null,
-        ICurrencyMinorUnitResolver? minorUnits = null)
+        ICurrencyMinorUnitResolver? minorUnits = null,
+        ISubscriptionUsageInvoiceRepository? usageInvoices = null)
     {
+        _usageInvoices = usageInvoices;
         _usage = usage;
         _allowances = allowances;
         _scheduler = scheduler;
@@ -78,6 +80,9 @@ public sealed class SubscriptionRenewalService : ISubscriptionRenewalService
         _discounts = discounts;
         _minorUnits = minorUnits;
     }
+
+    /// <summary>Only a paid settlement that carries overage needs it, to mark and document those invoices.</summary>
+    private readonly ISubscriptionUsageInvoiceRepository? _usageInvoices;
 
     /// <summary>Only a late charge failure needs it, to read the failed payment's amount back in minor units.</summary>
     private readonly ICurrencyMinorUnitResolver? _minorUnits;
@@ -1286,6 +1291,140 @@ public sealed class SubscriptionRenewalService : ISubscriptionRenewalService
             outstanding);
     }
 
+    /// <inheritdoc />
+    public async Task<UsageChargeFailureOutcome> RecordUsageChargeFailureAsync(
+        SubscriptionDetail subscription,
+        SubscriptionUsageInvoice invoice,
+        bool hasPaymentMethod,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(subscription);
+        ArgumentNullException.ThrowIfNull(invoice);
+
+        if (CarriesUsageInvoice(subscription, invoice))
+        {
+            return UsageChargeFailureOutcome.HandedOver;
+        }
+
+        if (subscription.Status == SubscriptionStatus.Trialing)
+        {
+            // A paid settlement moves the subscription to Active, which would end the trial early, so
+            // the invoice waits and is charged again until the trial has converted.
+            return UsageChargeFailureOutcome.Retry;
+        }
+
+        if (subscription.Status is not (SubscriptionStatus.Active or SubscriptionStatus.PastDue or
+            SubscriptionStatus.Unpaid))
+        {
+            return UsageChargeFailureOutcome.NotCollectable;
+        }
+
+        var now = _time.GetUtcNow().UtcDateTime;
+        var outstanding = subscription.OutstandingSettlement ?? new OutstandingSettlement
+        {
+            CurrencyCode = invoice.CurrencyCode,
+            // The overage's own order id, so the retry is the same order at the provider.
+            OrderId = SubscriptionConstants.UsageInvoiceOrderIdFor(invoice.SubscriptionId, invoice.PeriodKey),
+            Description = "Metered usage overage",
+            TaxRateBasisPoints = invoice.TaxRateBasisPoints,
+            TaxMode = invoice.TaxMode?.ToString(),
+            AutomaticDiscountBasisPoints = invoice.AutomaticDiscountBasisPoints
+        };
+
+        // A failure while one is open adds to it: one amount, one dunning cycle.
+        outstanding.AmountMinor += invoice.TotalAmountMinor;
+        outstanding.NetAmountMinor += invoice.NetAmountMinor;
+        outstanding.TaxAmountMinor += invoice.TaxAmountMinor;
+        outstanding.GrossAmountMinor += invoice.Lines.Sum(line => line.AmountMinor);
+        outstanding.BuiltInDiscountMinor += invoice.DiscountAmountMinor;
+        outstanding.UsageInvoiceIds.Add(invoice.ItemId);
+        outstanding.FailedAtUtc = now;
+
+        _logger.LogWarning(
+            "A usage overage charge failed and is now outstanding on the subscription " +
+            "SubscriptionId={SubscriptionId} PeriodKey={PeriodKey} HasPaymentMethod={HasPaymentMethod} " +
+            "OutstandingMinor={OutstandingMinor}",
+            PaymentLogValue.Id(subscription.ItemId),
+            PaymentLogValue.Label(invoice.PeriodKey),
+            hasPaymentMethod,
+            outstanding.AmountMinor);
+
+        if (!hasPaymentMethod && subscription.Status != SubscriptionStatus.Unpaid)
+        {
+            // No card: Unpaid straight away, exactly as a renewal with no card.
+            await MoveToUnpaidAsync(subscription, "no_payment_method", cancellationToken, outstanding);
+        }
+        else
+        {
+            await ApplyFailureAsync(
+                subscription,
+                outstanding.SettlementId,
+                subscription.DunningAttemptCount + 1,
+                now,
+                cancellationToken,
+                outstanding);
+        }
+
+        // Every branch above is a compare-and-set that reports nothing back, so read what stuck.
+        var stored = await _subscriptions.GetByIdAsync(
+            subscription.TenantId, subscription.ItemId, cancellationToken);
+
+        return stored is not null && CarriesUsageInvoice(stored, invoice)
+            ? UsageChargeFailureOutcome.HandedOver
+            : UsageChargeFailureOutcome.Retry;
+    }
+
+    private static bool CarriesUsageInvoice(SubscriptionDetail subscription, SubscriptionUsageInvoice invoice) =>
+        subscription.OutstandingSettlement?.UsageInvoiceIds.Contains(invoice.ItemId) == true;
+
+    /// <summary>
+    /// Marks each usage invoice a paid settlement carried as charged, and records its document from the
+    /// invoice's own figures (spec 009 Amendment 1).
+    /// </summary>
+    /// <remarks>
+    /// The document source first, then the invoice, as the offline path does: the source is idempotent
+    /// on its key, so a worker that dies between the two leaves only an invoice still marked
+    /// outstanding. shortcut: nothing sweeps such an invoice back to charged; the money and the
+    /// document are right, only the invoice's state lags. Add a repair pass if it ever shows up.
+    /// </remarks>
+    private async Task SettleUsageInvoicesAsync(
+        SubscriptionDetail subscription,
+        IReadOnlyList<string> usageInvoiceIds,
+        string paymentDetailId,
+        DateTime now,
+        CancellationToken cancellationToken)
+    {
+        if (_usageInvoices is null || usageInvoiceIds.Count == 0)
+        {
+            return;
+        }
+
+        foreach (var invoiceId in usageInvoiceIds)
+        {
+            var invoice = await _usageInvoices.GetByIdAsync(subscription.TenantId, invoiceId, cancellationToken);
+
+            if (invoice is not { State: SubscriptionUsageInvoiceState.Outstanding })
+            {
+                continue;
+            }
+
+            await _subscriptions.TryAppendDocumentSourceAsync(
+                subscription.TenantId,
+                subscription.ItemId,
+                SubscriptionDocumentSourceFactory.ForSettledUsage(
+                    subscription, invoice, paymentDetailId, now, invoice.CorrelationId),
+                cancellationToken);
+
+            await _usageInvoices.TryMarkSettledAsync(
+                subscription.TenantId, invoiceId, paymentDetailId, cancellationToken);
+        }
+
+        if (_documents is not null)
+        {
+            await _documents.RequestPendingAsync(subscription, subscription.CorrelationId, cancellationToken);
+        }
+    }
+
     /// <summary>
     /// Charges an outstanding settlement again. True when it settled; false when this attempt
     /// failed and the dunning outcome has been written.
@@ -1383,10 +1522,16 @@ public sealed class SubscriptionRenewalService : ISubscriptionRenewalService
         subscription.NextFeeBillingAtUtc = subscription.CurrentPeriodEndUtc;
         _cache.Invalidate(subscription.TenantId, subscription.OrganizationId);
 
-        if (_scheduler is not null && outcome.Value is { Length: > 0 } paymentDetailId)
+        if (outcome.Value is { Length: > 0 } paymentDetailId)
         {
-            await _scheduler.ScheduleChargeSettlementWatchAsync(
-                subscription, paymentDetailId, 1, subscription.CorrelationId, cancellationToken);
+            await SettleUsageInvoicesAsync(
+                subscription, outstanding.UsageInvoiceIds, paymentDetailId, now, cancellationToken);
+
+            if (_scheduler is not null)
+            {
+                await _scheduler.ScheduleChargeSettlementWatchAsync(
+                    subscription, paymentDetailId, 1, subscription.CorrelationId, cancellationToken);
+            }
         }
 
         return true;
@@ -1490,13 +1635,18 @@ public sealed class SubscriptionRenewalService : ISubscriptionRenewalService
             return;
         }
 
-        await MoveToUnpaidAsync(subscription, "dunning_exhausted", cancellationToken);
+        await MoveToUnpaidAsync(subscription, "dunning_exhausted", cancellationToken, outstanding);
     }
 
+    /// <param name="outstanding">
+    /// Written with the move when given, so an amount that has not been stored yet (a failure that
+    /// goes straight to Unpaid) survives into the Unpaid recovery.
+    /// </param>
     private async Task MoveToUnpaidAsync(
         SubscriptionDetail subscription,
         string reason,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        OutstandingSettlement? outstanding = null)
     {
         if (subscription.Status == SubscriptionStatus.Unpaid)
         {
@@ -1511,6 +1661,7 @@ public sealed class SubscriptionRenewalService : ISubscriptionRenewalService
                 ClearPastDueSinceAt = true,
                 ClearNextFeeBillingAt = true,
                 DunningAttemptCount = 0,
+                OutstandingSettlement = outstanding,
                 Event = _events.Create(
                     subscription,
                     SubscriptionConstants.SubscriptionUnpaid,

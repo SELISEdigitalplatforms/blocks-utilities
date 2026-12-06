@@ -21,6 +21,11 @@ public interface ISubscriptionUsageInvoiceRepository
         string periodKey,
         CancellationToken cancellationToken);
 
+    Task<SubscriptionUsageInvoice?> GetByIdAsync(
+        string tenantId,
+        string invoiceId,
+        CancellationToken cancellationToken);
+
     /// <summary>Every usage invoice raised for one subscription, newest period first.</summary>
     Task<IReadOnlyList<SubscriptionUsageInvoice>> ListBySubscriptionAsync(
         string tenantId,
@@ -61,16 +66,23 @@ public interface ISubscriptionUsageInvoiceRepository
         CancellationToken cancellationToken);
 
     /// <summary>
-    /// Puts a charged invoice back to pending because its payment failed after acceptance (spec
-    /// 009). Advances the attempt count so the next charge is keyed afresh. False unless the invoice
-    /// is still charged against that payment.
+    /// Moves a pending invoice whose charge failed into the subscription's outstanding settlement.
+    /// See <see cref="Enums.SubscriptionUsageInvoiceState.Outstanding"/>.
     /// </summary>
-    Task<bool> TryReopenChargedAsync(
+    Task<bool> TryMarkOutstandingAsync(
+        string tenantId,
+        string invoiceId,
+        string? failureReason,
+        CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Marks an outstanding invoice charged by the payment that paid its settlement. False unless it
+    /// is still outstanding.
+    /// </summary>
+    Task<bool> TryMarkSettledAsync(
         string tenantId,
         string invoiceId,
         string paymentDetailId,
-        DateTime nextAttemptAtUtc,
-        string? failureReason,
         CancellationToken cancellationToken);
 
     Task RescheduleAsync(

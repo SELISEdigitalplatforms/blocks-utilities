@@ -1521,11 +1521,13 @@ the idempotency key carries the attempt number: reusing one key across retries w
 declined attempt's cached result forever rather than actually trying again, the same reasoning a
 renewal's dunning retry already follows.
 
-> **This is deliberately a second, independent invoice from the fee renewal.** A decline retries
-> on its own bounded schedule (`Subscription:UsageRatingMaxAttempts`/`UsageRatingRetryHours`,
-> separate settings from the fee-side dunning cycle) and is abandoned — never charged again, never
-> retried further — once that runs out. It never touches the subscription's `Status`. A customer
-> whose card is declined for last month's overage keeps whatever the fee renewal already paid for.
+> **A failed overage charge is the subscription's debt** (spec 009 Amendment 1). The first decline
+> adds the invoice to the subscription's `OutstandingSettlement` and moves it into the fee-side
+> dunning cycle: `PastDue`, retried by `RenewAsync`, then `Unpaid` once `DunningMaxAttempts` run out.
+> No card on file goes straight to `Unpaid`. The invoice is marked `Outstanding` and never charged on
+> its own again; when the settlement is paid it becomes `Charged` with that payment and gets its own
+> usage document from its own figures. A trialing subscription keeps the invoice pending and
+> retries it until the trial converts; one that is no longer live abandons it.
 
 `SubscriptionUsageInvoice` is created *before* the charge is attempted, the same discipline
 `SubscriptionPaymentLink` uses for the initial charge, so a crash mid-attempt is recoverable by
@@ -2226,11 +2228,9 @@ Under the `Subscription` section. The ones whose default is a decision:
 | `ReconciliationPollSeconds` | `120` | Clamped to a 30 second minimum. The repair sweep only; the queue poll is separate and shorter. |
 | `RenewalBatchSize` | `50` | How many due subscriptions one sweep pass takes. |
 | `CancellationBatchSize` | `50` | How many scheduled cancellations past their period end one sweep pass carries to effective. |
-| `DunningMaxAttempts` | `4` | Attempts, including the first decline, before a subscription moves to `Unpaid`. |
+| `DunningMaxAttempts` | `4` | Attempts, including the first decline, before a subscription moves to `Unpaid`. Covers outstanding settlements too, overage included. |
 | `DunningRetryIntervalHours` | `24` | Fixed interval between dunning attempts. |
 | `UsageRatingBatchSize` | `50` | How many subscriptions one usage-closing sweep pass takes. |
-| `UsageRatingMaxAttempts` | `3` | Overage-charge attempts before an invoice is abandoned. Independent of `DunningMaxAttempts` — a failed overage charge never affects the subscription. |
-| `UsageRatingRetryHours` | `24` | Fixed interval between overage-charge retries. |
 | `MaximumUsageMetadataEntries` | `10` | Bounds what a product can attach to a billing record. |
 | `RequireBillingProfile` | `true` | Whether a paid subscription or money-moving change needs a complete invoicing identity. Off is for an installation mid-migration. |
 | `DocumentDeliveryMaxAttempts` | `8` | Render-and-email attempts before a document is abandoned. Independent of every other retry budget — a failed render never affects money. |
