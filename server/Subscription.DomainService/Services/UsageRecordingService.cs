@@ -1339,7 +1339,7 @@ public sealed class UsageRecordingService : IUsageRecordingService
                     write).ConfigureAwait(false);
             }
 
-            if (request.Enforce && !withinAllowance && !meter.OverageAllowed)
+            if (request.Enforce && !withinAllowance && !meter.PermitsBeyondAllowance)
             {
                 // Refused whole, so whatever credits it drew go back first. Partly paid for is
                 // still not allowed, and a refused call must change nothing.
@@ -1484,7 +1484,7 @@ public sealed class UsageRecordingService : IUsageRecordingService
                     period,
                     counter.Balance,
                     allowance,
-                    allowed: withinAllowance || meter.OverageAllowed,
+                    allowed: withinAllowance || meter.PermitsBeyondAllowance,
                     replayed: false,
                     projection,
                     // The only way the pace reaches the caller. A cap that reports instead of
@@ -1650,7 +1650,7 @@ public sealed class UsageRecordingService : IUsageRecordingService
                 period,
                 balance,
                 allowance,
-                allowed: balance <= allowance || meter.OverageAllowed,
+                allowed: balance <= allowance || meter.PermitsBeyondAllowance,
                 replayed: true,
                 projection),
             correlationId);
@@ -2339,7 +2339,7 @@ public sealed class UsageRecordingService : IUsageRecordingService
             Included = allowance,
             Used = balance,
             Remaining = Math.Max(0, allowance - balance),
-            Overage = Math.Max(0, balance - allowance),
+            Overage = meter.Unlimited ? 0 : Math.Max(0, balance - allowance),
             Replayed = replayed,
             Projection = projection
         };

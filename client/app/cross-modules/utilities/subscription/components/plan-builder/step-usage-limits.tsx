@@ -76,6 +76,7 @@ export const StepUsageLimits = () => {
                   unitLabel: meter.unitLabel ?? "",
                   includedQuantity: meter.includedQuantity ?? 0,
                   overageAllowed: meter.overageAllowed ?? false,
+                  unlimited: meter.unlimited ?? false,
                 })),
               )
             : null;
@@ -148,9 +149,13 @@ export const StepUsageLimits = () => {
                           onValueChange={(meterKey) => {
                             inputField.onChange(meterKey);
                             const meter = (meters ?? []).find((item) => item.meterKey === meterKey);
-                            setValue(`entitlements.${index}.limit`, meter?.includedQuantity ?? 0, {
-                              shouldDirty: true,
-                            });
+                            // An unlimited meter has no allowance to inherit; the server refuses a
+                            // limit on it (spec 010).
+                            setValue(
+                              `entitlements.${index}.limit`,
+                              meter?.unlimited ? undefined : (meter?.includedQuantity ?? 0),
+                              { shouldDirty: true },
+                            );
                             setLimitOverrides((current) => ({ ...current, [index]: false }));
                           }}
                         >
@@ -184,7 +189,7 @@ export const StepUsageLimits = () => {
                               ? t("STEP_USAGE_LIMITS.LIMIT_INHERITED")
                               : t("STEP_USAGE_LIMITS.LIMIT")}
                           </FormLabel>
-                          {selectedMeter && (
+                          {selectedMeter && !selectedMeter.unlimited && (
                             <Button
                               type="button"
                               variant="ghost"
@@ -212,10 +217,12 @@ export const StepUsageLimits = () => {
                               including the one this form fills in on selecting that meter. */}
                           <Input
                             {...inputField}
+                            value={selectedMeter?.unlimited ? "" : inputField.value}
+                            placeholder={selectedMeter?.unlimited ? t("STEP_USAGE_LIMITS.UNLIMITED") : undefined}
                             type="number"
                             min={0}
                             step={stepFor(selectedMeter?.quantityScale ?? 0)}
-                            disabled={Boolean(selectedMeter) && !limitIsOverridden}
+                            disabled={selectedMeter !== undefined && (!limitIsOverridden || selectedMeter.unlimited)}
                           />
                         </FormControl>
                         <FormMessage />

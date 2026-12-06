@@ -29,8 +29,8 @@ public interface IFinancialDocumentNumberAllocator
         CancellationToken cancellationToken);
 
     /// <summary>
-    /// The next customer number for a tenant: <c>AML-TIE-0042</c>, the merchant's first three
-    /// letters, the plan family's first three, then one tenant-wide sequence that never resets.
+    /// The next customer number for a tenant: <c>AML-LA-00042</c>, the merchant's first three
+    /// letters, the plan family's first two, then one tenant-wide sequence that never resets.
     /// </summary>
     Task<string> AllocateCustomerNumberAsync(
         string tenantId,

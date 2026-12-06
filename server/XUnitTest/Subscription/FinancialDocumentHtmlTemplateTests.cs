@@ -76,12 +76,13 @@ public sealed class FinancialDocumentHtmlTemplateTests
     }
 
     [Fact]
-    public void A_document_with_no_plan_name_still_identifies_its_subscription()
+    public void The_plan_is_named_by_its_line_rather_than_repeated_among_the_facts()
     {
-        var html = Render(document => document.Subject.PlanName = string.Empty);
+        // Issue #854, against the reference: "Tier 5" already heads the details table.
+        var html = Render();
 
-        html.Should().Contain("<tr><th>Subscription</th><td>sub-1</td></tr>",
-            because: "an empty row would leave support nothing to find the subscription by");
+        html.Should().NotContain("<th>Subscription</th>");
+        html.Should().Contain("<tr><td>10</td><td>Pro</td>");
     }
 
     [Fact]
@@ -491,16 +492,6 @@ public sealed class FinancialDocumentHtmlTemplateTests
     }
 
     [Fact]
-    public void The_subscription_is_kept_among_the_facts()
-    {
-        var html = Render();
-
-        // The plan the subscriber bought, not its GUID, which tells them nothing (issue #682).
-        html.Should().Contain("<tr><th>Subscription</th><td>Pro</td></tr>",
-            because: "the plan name is what the subscriber can match against what they bought");
-    }
-
-    [Fact]
     public void Dates_are_written_as_the_reference_writes_them()
     {
         Render().Should().Contain("<tr><th>Invoice date</th><td>25.08.2026</td></tr>");
@@ -533,8 +524,9 @@ public sealed class FinancialDocumentHtmlTemplateTests
             Address = new BillingAddress
             {
                 Line1 = "The Circle 37",
+                Line2 = "Zürich-Flughafen",
                 PostalCode = "8058",
-                City = "Zürich-Flughafen",
+                City = "Zürich",
                 CountryCode = "CH"
             },
             SupportEmail = "info@amlora.ch",
@@ -545,7 +537,7 @@ public sealed class FinancialDocumentHtmlTemplateTests
         var footer = html[html.IndexOf("<div class=\"foot\">", StringComparison.Ordinal)..];
 
         footer.Should().Contain(
-            "AMLORA – SELISE Group AG - The Circle 37 - CH-8058 Zürich-Flughafen - info@amlora.ch");
+            "SELISE Group AG – AMLORA - The Circle 37, Zürich-Flughafen - CH-8058 Zürich - info@amlora.ch");
         footer.Should().Contain(
             "IBAN CH98 8080 8001 5221 3223 4",
             "the reference's bank line is the merchant's payment instructions");
@@ -641,9 +633,9 @@ public sealed class FinancialDocumentHtmlTemplateTests
     [Fact]
     public void The_customer_number_is_the_first_fact_and_an_older_document_without_one_prints_no_row()
     {
-        Render(document => document.Subscriber.CustomerNumber = "AML-TIE-0042")
+        Render(document => document.Subscriber.CustomerNumber = "AML-LA-00042")
             .Should().Contain(
-                "<tr><th>Customer number</th><td>AML-TIE-0042</td></tr>" +
+                "<tr><th>Customer number</th><td>AML-LA-00042</td></tr>" +
                 "<tr><th>Currency</th><td>CHF</td></tr>");
 
         Render().Should().NotContain("Customer number");
@@ -667,14 +659,16 @@ public sealed class FinancialDocumentHtmlTemplateTests
     {
         // Pinned as markup because the template is asserted as HTML rather than as pixels: the
         // bill-to column is as wide as the Item and Description columns together, so the "Invoice"
-        // and "Period" headings share one vertical axis on every kind of document.
+        // and "Period" headings share one vertical axis on every kind of document. Millimetres, so
+        // that the axis sits where the reference puts it whatever the content is (issue #854).
         var html = Render();
 
-        html.Should().Contain(".col{flex:0 0 39%;");
+        html.Should().Contain("@page{size:A4;margin:16mm 25mm}");
+        html.Should().Contain(".col{flex:0 0 72mm;");
         html.Should().Contain(
             "<table class=\"lines details\"><colgroup>" +
-            "<col style=\"width:6%\"><col style=\"width:33%\"><col style=\"width:21%\">");
-        html.Should().Contain(".lines.details{table-layout:fixed}");
+            "<col style=\"width:10mm\"><col style=\"width:62mm\"><col style=\"width:28mm\">");
+        html.Should().Contain(".lines.details{table-layout:fixed;width:160mm}");
     }
 
     [Fact]
@@ -684,7 +678,7 @@ public sealed class FinancialDocumentHtmlTemplateTests
 
         html.Should().Contain(
             "<th>Item</th><th>Description</th><th>Period</th>" +
-            "<th class=\"num\">Qty</th><th class=\"num\">Discount</th>" +
+            "<th class=\"num\">Qty</th><th class=\"num\">Disc.</th>" +
             "<th class=\"num\">Price</th><th class=\"num\">Value</th>");
         html.Should().NotContain(">Tax</th>", "VAT is stated once, in the totals, as on the reference");
     }

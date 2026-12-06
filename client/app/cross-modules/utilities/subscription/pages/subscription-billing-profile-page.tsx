@@ -1,4 +1,5 @@
 import { useProjectStore, useT } from "@seliseblocks/genesis-os";
+import { CountrySelect } from "../components/country-select";
 import { useState } from "react";
 import { AlertCircle, ArrowRight, Building2, CheckCircle2, ReceiptText } from "lucide-react";
 import { Link, useSearchParams } from "react-router";
@@ -285,6 +286,20 @@ export const SubscriptionBillingProfilePage = () => {
       )}
 
       <Card className="flex flex-col gap-5 p-5">
+        <div className="flex flex-col gap-2">
+          <Label htmlFor="customerNumber">{t("BILLING_PROFILE_PAGE.CUSTOMER_NUMBER")}</Label>
+          <Input
+            id="customerNumber"
+            value={profile?.customerNumber ?? t("BILLING_PROFILE_PAGE.CUSTOMER_NUMBER_PENDING")}
+            readOnly
+            disabled
+            className="font-mono sm:max-w-xs"
+            data-testid="customer-number"
+          />
+          <p className="text-xs text-muted-foreground">
+            {t("BILLING_PROFILE_PAGE.CUSTOMER_NUMBER_HINT")}
+          </p>
+        </div>
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="flex flex-col gap-2">
             <Label htmlFor="legalName">{t("BILLING_PROFILE_PAGE.LEGAL_NAME")}</Label>
@@ -412,12 +427,11 @@ export const SubscriptionBillingProfilePage = () => {
 
           <div className="flex flex-col gap-2">
             <Label htmlFor="countryCode">{t("BILLING_PROFILE_PAGE.COUNTRY_CODE")}</Label>
-            <Input
+            <CountrySelect
               id="countryCode"
               value={form.countryCode}
-              onChange={(event) => set("countryCode")(event.target.value)}
-              maxLength={2}
-              placeholder="CH"
+              onChange={set("countryCode")}
+              placeholder={t("BILLING_PROFILE_PAGE.COUNTRY_PLACEHOLDER")}
             />
             <p className="text-xs text-muted-foreground">{t("BILLING_PROFILE_PAGE.COUNTRY_CODE_HINT")}</p>
           </div>

@@ -160,6 +160,20 @@ namespace Utility.DomainService.PdfGenerator.service
             }, userId);
         }
 
+        public async Task NotifySignPdfHashesEvent(bool success, string requestId, string? errorCode, string messageCoRelationId, string? userId, string? projectKey)
+        {
+            _logger.LogInformation("NotifySignPdfHashesEvent: Sending notification for requestId={RequestId}, success={Success}", LogSanitizer.Scrub(requestId), success);
+
+            await SendUserNotificationAsync(success, messageCoRelationId, new
+            {
+                EventType = "PdfHashSigningCompleted",
+                RequestId = requestId,
+                ErrorCode = errorCode,
+                MessageCoRelationId = messageCoRelationId,
+                Success = success
+            }, userId);
+        }
+
         public async Task NotifyValidatePdfSignaturesEvent(bool success, string fileId, string messageCoRelationId, string? userId, string? projectKey)
         {
             _logger.LogInformation("NotifyValidatePdfSignaturesEvent: Sending notification for fileId={FileId}, success={Success}", LogSanitizer.Scrub(fileId), success);

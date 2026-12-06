@@ -238,9 +238,8 @@ public static class FinancialDocumentHtmlTemplate
             AppendMetaRow(html, "VAT No.", merchantTaxId, strong: true);
         }
 
-        // The plan the subscriber bought is what they recognise; the id is for support, who search
-        // by document number anyway. The id stays as the fallback for a document with no plan name.
-        AppendMetaRow(html, "Subscription", Fallback(document.Subject.PlanName, document.SubscriptionId));
+        // No subscription row: the plan is already named by the line it is billed on, and the
+        // reference does not repeat it among the facts.
 
         // No UTC service period: the details table's Period column states each line's dates in the
         // subscriber's own zone, and a second, UTC version of the same period beside it — ending at
@@ -291,7 +290,7 @@ public static class FinancialDocumentHtmlTemplate
         html.Append("<table class=\"lines details\">").Append(DetailsColumns).Append("<thead><tr>");
         html.Append("<th>Item</th><th>Description</th><th>Period</th>");
         html.Append("<th class=\"num\">Qty</th>");
-        html.Append("<th class=\"num\">Discount</th>");
+        html.Append("<th class=\"num\">Disc.</th>");
         html.Append("<th class=\"num\">Price</th><th class=\"num\">Value</th>");
 
         html.Append("</tr></thead><tbody>");
@@ -416,18 +415,28 @@ public static class FinancialDocumentHtmlTemplate
         localEnd > localStart ? localEnd.AddDays(-1) : localStart;
 
     /// <summary>
-    /// The details table's column widths, fixed so that a long description or a large amount
-    /// reflows inside its own column instead of pushing every heading sideways. The first two add
-    /// up to <see cref="FactsColumnStart"/>, which puts the Period heading on the same vertical
-    /// axis as the document's facts column above it on every kind of document.
+    /// The details table's column widths in millimetres, adding up to <see cref="ContentWidth"/>.
+    /// Fixed rather than proportional so that no description, period or amount can move a heading:
+    /// a long text wraps inside its own column, and Price and Value are wide enough for a
+    /// five-digit amount, CHF 12'345.00 and its negative, on one line.
     /// </summary>
+    /// <remarks>
+    /// Item and Description add up to <see cref="FactsColumnStart"/>, which puts the Period heading
+    /// on the same vertical axis as the facts column above it, on every kind of document.
+    /// </remarks>
     private const string DetailsColumns =
-        "<colgroup><col style=\"width:6%\"><col style=\"width:33%\"><col style=\"width:21%\">" +
-        "<col style=\"width:8%\"><col style=\"width:8%\"><col style=\"width:12%\">" +
-        "<col style=\"width:12%\"></colgroup>";
+        "<colgroup><col style=\"width:10mm\"><col style=\"width:62mm\"><col style=\"width:28mm\">" +
+        "<col style=\"width:10mm\"><col style=\"width:10mm\"><col style=\"width:19mm\">" +
+        "<col style=\"width:21mm\"></colgroup>";
 
-    /// <summary>Where the facts column and the Period column both begin: 6 + 33.</summary>
-    private const string FactsColumnStart = "39%";
+    /// <summary>A4 less the reference's 25 mm side margins.</summary>
+    private const string ContentWidth = "160mm";
+
+    /// <summary>
+    /// The reference's axis: where the facts column and the Period column both begin, 72 mm into
+    /// the page's content, 97 mm from the paper's left edge. Item 10 + Description 62.
+    /// </summary>
+    private const string FactsColumnStart = "72mm";
 
     private static bool HasAnyDiscount(FinancialDocumentAmounts amounts) =>
         amounts.AutomaticDiscountMinor != 0 ||
@@ -703,8 +712,10 @@ public static class FinancialDocumentHtmlTemplate
         var identity = new[]
             {
                 MerchantName(merchant),
-                address?.Line1,
-                address?.Line2,
+                // "The Circle 37, Zürich-Flughafen": street and locality as one part, as the
+                // reference writes them.
+                string.Join(", ", new[] { address?.Line1, address?.Line2 }
+                    .Where(part => !string.IsNullOrWhiteSpace(part))),
                 Join(
                     address?.CountryCode is { Length: > 0 } country && address.PostalCode is { Length: > 0 } postal
                         ? $"{country}-{postal}"
@@ -726,12 +737,12 @@ public static class FinancialDocumentHtmlTemplate
             .Append("</div></div>");
     }
 
-    /// <summary>"AMLORA – SELISE Group AG": the trading name, then the registered one.</summary>
+    /// <summary>"SELISE Group AG – AMLORA": the registered name, then the trading one, as the reference.</summary>
     private static string MerchantName(FinancialDocumentMerchant merchant) =>
         merchant.DisplayName is { Length: > 0 } displayName &&
         !string.Equals(displayName, merchant.LegalName, StringComparison.Ordinal) &&
         merchant.LegalName is { Length: > 0 }
-            ? $"{displayName} – {merchant.LegalName}"
+            ? $"{merchant.LegalName} – {displayName}"
             : Fallback(merchant.LegalName, merchant.DisplayName ?? string.Empty);
 
     private static void AppendAddress(StringBuilder html, BillingAddress? address)
@@ -880,13 +891,14 @@ public static class FinancialDocumentHtmlTemplate
     /// </remarks>
     private static string Styles(Palette palette) =>
         $"*{{box-sizing:border-box}}" +
-        // Honoured only when the engine prefers CSS page size; the invoice adapter does not, so the
-        // engine's own margins apply and this stays as the intent for any renderer that does.
-        "@page{size:A4;margin:16mm 14mm}" +
+        // The reference's 25 mm side margins. Chromium honours @page margins when the engine passes
+        // none of its own, which the invoice adapter does not, so this is the page's real geometry.
+        "@page{size:A4;margin:16mm 25mm}" +
         // No @font-face and no network font, by the same rule that forbids a remote logo. The stack
         // is the one a headless Chromium can actually satisfy.
         "body{font:11px/1.5 -apple-system,'Segoe UI',Helvetica,Arial,sans-serif;color:#1a1a1a;" +
-        "margin:0;padding:0 8mm;-webkit-print-color-adjust:exact;print-color-adjust:exact}" +
+        $"margin:0;padding:0;width:{ContentWidth};-webkit-print-color-adjust:exact;" +
+        "print-color-adjust:exact}" +
         // The page frame: one cell of content above a repeated footer spacer. Its height is the
         // footer's own budget -- two lines of letterhead, a few of payment instructions and the
         // document id.
@@ -898,9 +910,10 @@ public static class FinancialDocumentHtmlTemplate
         ".logo{max-height:34px;max-width:200px}" +
         $".merchant{{font-size:19px;font-weight:700;letter-spacing:.02em;color:{palette.Primary}}}" +
         // No gap: the facts column starts where the details table's Period column does, so the
-        // "Invoice" heading and the "Period" heading share one vertical axis.
+        // "Invoice" heading and the "Period" heading share one vertical axis, fixed in millimetres
+        // so that nothing either column holds can move it.
         ".cols{display:flex;margin-bottom:34px}" +
-        $".col{{flex:0 0 {FactsColumnStart};padding-right:20px;box-sizing:border-box}}" +
+        $".col{{flex:0 0 {FactsColumnStart};padding-right:20px;box-sizing:border-box;min-width:0}}" +
         ".col+.col{flex:1;padding-right:0}" +
         ".kind{font-size:17px;font-weight:700;margin-bottom:4px}" +
         ".label{font-size:11px;color:#697386;margin-bottom:4px}" +
@@ -917,11 +930,15 @@ public static class FinancialDocumentHtmlTemplate
         "break-inside:avoid}" +
         ".section{font-weight:700;margin-bottom:6px}" +
         ".lines{margin-bottom:0}" +
-        ".lines.details{table-layout:fixed}" +
+        $".lines.details{{table-layout:fixed;width:{ContentWidth}}}" +
+        ".lines.details td{overflow-wrap:anywhere}" +
         ".lines thead{display:table-header-group}" +
         ".lines th{text-align:left;font-weight:700;border-bottom:1px solid #e6e8eb;" +
         "padding:6px 10px 6px 0}" +
         ".lines td{padding:8px 10px 8px 0;vertical-align:top}" +
+        // Narrower gutters between the figures: the columns are sized for five-digit amounts, and a
+        // 10 px gutter on each would take back the room they were given.
+        ".lines th.num,.lines td.num{padding-left:4px;padding-right:6px}" +
         ".lines tbody tr:last-child td{border-bottom:1px solid #e6e8eb;padding-bottom:14px}" +
         ".lines tr{break-inside:avoid}" +
         ".sub{display:block;color:#697386;margin-top:2px}" +
@@ -944,7 +961,7 @@ public static class FinancialDocumentHtmlTemplate
         ".card{margin-top:28px;break-inside:avoid}" +
         // Fixed, so Chromium prints it at the foot of every page, into the band the page frame's
         // repeated spacer keeps clear.
-        ".foot{position:fixed;left:8mm;right:8mm;bottom:0;font-size:10px;line-height:1.45;" +
+        ".foot{position:fixed;left:0;right:0;bottom:0;font-size:10px;line-height:1.45;" +
         "color:#1a1a1a}" +
         ".pay-body{white-space:pre-line}" +
         ".doc-id{color:#697386;margin-top:2px}";

@@ -277,6 +277,7 @@ export const StepPricingModel = ({
               quantityScale: 0,
               includedQuantity: 0,
               overageAllowed: true,
+              unlimited: false,
               thresholdPercents: [],
               rateTables: [],
               subLimits: [],
@@ -369,12 +370,46 @@ export const StepPricingModel = ({
                         type="number"
                         min={0}
                         step={stepFor(meterValues?.[index]?.quantityScale ?? 0)}
+                        disabled={meterValues?.[index]?.unlimited}
                       />
                     </FormControl>
                     <FormMessage />
                   </FormItem>
                 )}
               />
+              {meterValues?.[index]?.resetPolicy !== 1 && (
+                <FormField
+                  control={control}
+                  name={`meters.${index}.unlimited`}
+                  render={({ field: inputField }) => (
+                    <FormItem>
+                      <div className="flex items-center gap-2">
+                        <FormControl>
+                          <Checkbox
+                            checked={inputField.value}
+                            onCheckedChange={(checked) => {
+                              const unlimited = checked === true;
+                              inputField.onChange(unlimited);
+                              if (unlimited) {
+                                // Spec 010: nothing defined relative to an allowance survives.
+                                setValue(`meters.${index}.includedQuantity`, 0);
+                                setValue(`meters.${index}.overageAllowed`, false);
+                                setValue(`meters.${index}.rateTables`, []);
+                                setValue(`meters.${index}.thresholdPercents`, []);
+                                setValue(`meters.${index}.carryForwardCap`, undefined);
+                                setValue(`meters.${index}.resetPolicy`, 0);
+                              }
+                            }}
+                          />
+                        </FormControl>
+                        <FormLabel className="!m-0 text-xs">{t("STEP_PRICING_MODEL.UNLIMITED")}</FormLabel>
+                      </div>
+                      <p className="text-xs text-muted-foreground">{t("STEP_PRICING_MODEL.UNLIMITED_HINT")}</p>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+              )}
               <FormField
                 control={control}
                 name={`meters.${index}.resetPolicy`}
@@ -403,7 +438,9 @@ export const StepPricingModel = ({
                         </SelectTrigger>
                       </FormControl>
                       <SelectContent>
-                        {METER_RESET_POLICY_OPTIONS.map((option) => (
+                        {METER_RESET_POLICY_OPTIONS.filter(
+                          (option) => !(meterValues?.[index]?.unlimited && option.value === 1),
+                        ).map((option) => (
                           <SelectItem key={option.value} value={String(option.value)}>
                             {option.label}
                           </SelectItem>
@@ -470,7 +507,7 @@ export const StepPricingModel = ({
                   </FormItem>
                 )}
               />
-              {meterValues?.[index]?.resetPolicy !== 1 ? (
+              {meterValues?.[index]?.unlimited ? null : meterValues?.[index]?.resetPolicy !== 1 ? (
                 <FormField
                   control={control}
                   name={`meters.${index}.overageAllowed`}
@@ -495,16 +532,18 @@ export const StepPricingModel = ({
                   {t("STEP_PRICING_MODEL.LIFETIME_NO_OVERAGE")}
                 </p>
               )}
-              <FormField
-                control={control}
-                name={`meters.${index}.thresholdPercents`}
-                render={({ field: inputField }) => (
-                  <FormItem>
-                    <FormLabel className="text-xs">{t("STEP_PRICING_MODEL.NOTIFY_AT")}</FormLabel>
-                    <ThresholdChipInput value={inputField.value} onChange={inputField.onChange} />
-                  </FormItem>
-                )}
-              />
+              {meterValues?.[index]?.unlimited ? null : (
+                <FormField
+                  control={control}
+                  name={`meters.${index}.thresholdPercents`}
+                  render={({ field: inputField }) => (
+                    <FormItem>
+                      <FormLabel className="text-xs">{t("STEP_PRICING_MODEL.NOTIFY_AT")}</FormLabel>
+                      <ThresholdChipInput value={inputField.value} onChange={inputField.onChange} />
+                    </FormItem>
+                  )}
+                />
+              )}
 
               {/* Only meaningful where overage is permitted: a blocked meter never produces
                     billable units, so there is nothing to price. */}

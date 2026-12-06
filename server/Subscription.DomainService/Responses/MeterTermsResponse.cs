@@ -46,6 +46,9 @@ public sealed class MeterTermsResponse
     /// <summary>Whether usage past the included quantity is permitted and billed at all.</summary>
     public bool OverageAllowed { get; init; }
 
+    /// <summary>No allowance: use is unlimited and never billed. Included, Remaining and Overage read 0.</summary>
+    public bool Unlimited { get; init; }
+
     /// <summary>
     /// What overage costs in this subscription's own currency, or null. Null covers two distinct
     /// cases a client must be able to tell apart from <see cref="OverageAllowed"/> alone:

@@ -7,6 +7,7 @@ Utilities service of the SELISE `<Blocks/>` platform. It bundles the cross-cutti
 - **Template engine**: reusable server-side templates rendered on demand
 - **Magic links**: single-use signed links and short URLs
 - **PDF generation**: server-side PDF rendering, stamping, and conversion of word-processing documents to PDF
+- **PDF hash signing**: CAdES-BASELINE-T signatures over document hashes under the SELISE certificate authority, for the caller to embed as PAdES — see [docs/pdf-hash-signing](docs/pdf-hash-signing/README.md)
 - **Sequences and identifiers**: ordered, unique identifier generation
 - **Geolocation**: IP geolocation lookups through a third-party provider
 - **Drive**: OneDrive and SharePoint for a connected user — browse, search, create folders, import into Blocks Storage and push Blocks Storage files back out — see [Drive](#drive) below
@@ -22,7 +23,7 @@ server/   .NET backend
   Worker/                       background service: queue consumers, payment reconciliation, outbox
   Subscription.DomainService/   subscriptions, plans, discounts, billing, usage and entitlements
   Payment.DomainService/        checkout, payment methods, providers, webhooks, reconciliation
-  Utility.DomainService/        magic links, PDF generation, template engine, sequences, geolocation
+  Utility.DomainService/        magic links, PDF generation, PDF hash signing, template engine, sequences, geolocation
   XUnitTest/                    backend unit tests (xUnit)
   Blocks.slnx                   solution file
 client/     web console (React 18, TypeScript, Vite, Tailwind, Radix UI; Vitest for unit tests)
