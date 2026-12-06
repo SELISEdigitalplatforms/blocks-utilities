@@ -16,7 +16,7 @@ Geo wants both capture modes for subscription charges, chosen per client through
    - Renewal: past due, retry, access kept while retrying.
    - Plan upgrade: keep the new plan, retry the upgrade amount.
    - Added seats: keep the seats, retry the seat amount.
-   - Usage overage: retry the invoice (existing `UsageRatingMaxAttempts` cadence; never affects the subscription's status).
+   - Usage overage: ~~retry the invoice (existing `UsageRatingMaxAttempts` cadence; never affects the subscription's status).~~ **Superseded by Amendment 1:** past due and dunning, like the renewal.
 4. **After the retries** (`DunningMaxAttempts`, default 4, `DunningRetryIntervalHours` apart): the subscription goes **Unpaid** and access stops, exactly as a renewal that never pays does today. A card added later reopens it through the existing Unpaid recovery.
 5. **Cancelling a hold through the API (#807)** that belongs to a subscription charge is treated as the charge failing: same retry path.
 6. **Invoice.** When the money is finally not collected: the invoice is marked unpaid and a credit note is issued against it.
@@ -58,7 +58,7 @@ Written by the watch handler when a renewal, plan-change or seat charge fails, i
 - The existing dunning retry (`RenewalWorkHandler` → `RenewAsync`) charges the outstanding settlement when one is present instead of the period fee, keyed `settlement:{SettlementId}:{attempt}` through the same `ISubscriptionBillingGateway`. Success clears it, restores `Active`, and schedules a new watch for the new payment. Each failure is a dunning attempt; the last moves the subscription to `Unpaid` via the existing `MoveToUnpaidAsync`.
 - If the period fee also comes due while a settlement is outstanding, the retry charges the settlement first and, only once that settles, the ordinary renewal runs in the same pass and charges the period. Two charges, two payment records, two invoices: simpler than merging and each has its own watch.
 - The outstanding amount survives Unpaid. A card added later recovers through the existing `RecoverAsync` → `RenewAsync`, which collects it before the overdue period.
-- Usage overage: the watch handler calls the existing `FailAttemptAsync` on the usage invoice (clears `PaymentDetailId`, schedules `UsageInvoiceCharge`), nothing else. After `UsageRatingMaxAttempts` the invoice is abandoned as today.
+- Usage overage: ~~the watch handler calls the existing `FailAttemptAsync` on the usage invoice (clears `PaymentDetailId`, schedules `UsageInvoiceCharge`), nothing else. After `UsageRatingMaxAttempts` the invoice is abandoned as today.~~ **Superseded by Amendment 1:** handled like the other kinds.
 - Trialing, cancelled or already-Unpaid subscriptions: record the failure event, no transition (mirrors `ApplyFailureAsync`'s Unpaid branch).
 
 ### 3. Cancel via API (#807)
@@ -102,3 +102,73 @@ Also sent on the first failure, not only on Unpaid, so a client whose capture jo
 
 - ~~List filter for subscription charges.~~ Resolved: subscription charges and one-off stored-card charges both carry `paymentFlow = RECURRING_CHARGE`; hosted checkout is `HOSTED_CHECKOUT`. Geo captures both kinds, so `GET /payments?paymentStatuses=AUTHORIZED` is the whole query. A subscription charge is recognisable by its `orderId` if they ever need to.
 - Admin recipient: confirm with Geo which address the admin notification goes to.
+
+## Amendment 1: a failed overage charge makes the subscription past due
+
+Decided by Fahad, 2026-12-06. Replaces decision 3's usage bullet and §2's usage bullet.
+
+### Problem
+
+`SubscriptionUsageRatingProcessor.FailAttemptAsync` tries an overage invoice `UsageRatingMaxAttempts` times (default 3, 24 hours apart), then marks it `Abandoned`. The subscription's status never changes. A customer whose card keeps declining therefore keeps full access and can keep going over the allowance, period after period, without paying for any of it.
+
+### Decisions
+
+1. **The first failure hands the overage to dunning.** A declined overage charge, or one that fails after it was applied (§1's watch), opens the subscription's outstanding settlement, or adds to the one already open, exactly as a failed upgrade or seat charge does. The subscription goes `PastDue`, the existing dunning retries it (`DunningMaxAttempts`, `DunningRetryIntervalHours`), and the last failed attempt moves it to `Unpaid`. The overage-only retries are removed.
+2. **No card on file** when the overage charge is due: the subscription goes straight to `Unpaid`, the same as a renewal with no card (no `PastDue`, no retries). A card added later recovers it through the existing Unpaid recovery, which collects the outstanding amount first.
+3. **From now on only.** Overage invoices that are already `Abandoned` stay as they are. There is no backfill.
+4. **Offline (invoice-billed) subscriptions are not affected.** Their overage is still recorded as an unpaid invoice (`RecordedOffline`) and never charged (spec 006).
+
+### What changes for the customer
+
+Overage is charged when each **usage** period closes, which can differ from the fee period. For example, a yearly plan can have a monthly allowance. So a subscription can now go `PastDue`, and later `Unpaid`, in the middle of its fee period purely because of an unpaid overage. Before this amendment, its status could only change at a renewal.
+
+Example, monthly usage period ending 31 January, default options: on 1 February the overage is priced and charged. On a decline the subscription goes `PastDue` that day and access continues. It is retried every 24 hours and goes `Unpaid` (access stops) after the fourth failed attempt, unless the card is fixed first.
+
+### Design
+
+**Opening the settlement from a usage invoice.** `SubscriptionRenewalService.RecordLateChargeFailureAsync` builds the settlement from a failed `PaymentDetail`. A declined overage charge may have no usable payment record, and a no-card failure never has one. So a second entry point builds the settlement from the `SubscriptionUsageInvoice` itself, which already holds everything the settlement needs: `TotalAmountMinor`, `NetAmountMinor`, `TaxAmountMinor`, gross, discount, tax rate and mode, currency, and the usage order id. Both entry points then share the same `ApplyFailureAsync` call, so the rules in §2 still apply: one settlement per subscription, a second failure adds to it, and it survives `Unpaid`.
+
+**Which usage invoices the settlement carries.** `OutstandingSettlement` gets a list of the usage invoice ids folded into it (`UsageInvoiceIds`). It is needed for two things:
+
+- Idempotency. The same usage invoice is never added twice, even if the charge work runs again after a crash.
+- Settling the invoice. When the settlement retry succeeds, each listed usage invoice is marked `Charged` with the settlement's payment id, and the usage charge document is announced for it (`AnnounceChargeAsync`, `SubscriptionChargeKind.Usage`). Nothing else ever charged that invoice, so without this no invoice would be issued for the overage.
+
+**A new usage invoice state.** `SubscriptionUsageInvoiceState.Outstanding = 5`: the amount now sits in the subscription's outstanding settlement. It is written in the same step that opens or extends the settlement. It is terminal for the usage invoice processor: the invoice is never charged again on its own. It moves to `Charged` only through the settlement as described above. Reports that list retrying invoices (`ListRetryingUsageInvoicesAsync`) do not include it, because the retrying now happens on the subscription.
+
+**Where it is called.**
+
+- `SubscriptionUsageRatingProcessor.ChargeInvoiceAsync`: both the no-payment-method branch and the declined branch call the new handover instead of `FailAttemptAsync`.
+- `SubscriptionChargeSettlementWatcher`: the usage branch hands over instead of reopening the invoice for another usage attempt.
+- `FailAttemptAsync`, `TryReopenChargedAsync`'s usage use, and the `UsageRatingFailed` event are removed if nothing else uses them.
+
+**Statuses that do not change.** A `Trialing`, cancelled or already `Unpaid` subscription follows §2's existing rule: the failure is recorded and the status does not change. For `Unpaid`, the amount is still added to the settlement, so the Unpaid recovery collects it.
+
+**A subscription that is gone.** Unchanged: the usage invoice is marked `Abandoned`.
+
+**Notifications (§5).** The overage failure raises the same `SubscriptionChargeFailed` event, with kind `Usage` and the amount, so customer and admin are told on the first failure.
+
+### Configuration
+
+| Option | Change |
+|---|---|
+| `UsageRatingMaxAttempts`, `UsageRatingRetryHours` | No longer read. Removed from `SubscriptionOptions` and settings in the same change. |
+| `DunningMaxAttempts`, `DunningRetryIntervalHours` | Now also cover overage. |
+
+### Docs to update with the code
+
+- `docs/subscription/lifecycle/README.md` §Stage 4: "a declined overage charge never changes the subscription's status" becomes the new rule. Test 4.1's expected result becomes "subscription `PastDue`; `Unpaid` after the dunning attempts".
+
+### Tests
+
+- Decline at the first overage charge: settlement opened with the invoice amount, invoice `Outstanding`, subscription `PastDue`, renewal work scheduled.
+- No card: subscription `Unpaid`, settlement holds the amount, no retry scheduled.
+- Settlement retry succeeds: subscription `Active`, invoice `Charged` with the settlement payment id, one usage document announced.
+- All dunning attempts fail: `Unpaid`, entitlements stop.
+- Overage fails while a plan-change settlement is already open: one settlement, both amounts, both invoice ids.
+- The same overage charge work runs twice: the amount is added once.
+- Late failure through the watch: same result as a decline.
+- Offline subscription: still `RecordedOffline`, status unchanged.
+
+### Open questions
+
+- **One settlement with mixed kinds.** If an overage and a plan-change amount are in the same settlement, the successful retry is one payment. The overage gets its usage document as above, but nothing issues a new document for the plan-change part, because its invoice was already issued when the change applied (and is credited under §4 only if it is never collected). Confirm that is acceptable, or decide whether the settlement retry should issue one combined document instead.
