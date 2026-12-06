@@ -1,4 +1,5 @@
 using FluentAssertions;
+using MongoDB.Driver;
 using Subscription.DomainService.Entities;
 using Subscription.DomainService.Enums;
 using Subscription.DomainService.Repositories;
@@ -17,11 +18,114 @@ public sealed class OverageDunningIntegrationTests
 {
     private readonly MongoIntegrationFixture _fixture;
     private readonly SubscriptionUsageInvoiceRepository _usageInvoices;
+    private readonly SubscriptionRepository _subscriptions;
 
     public OverageDunningIntegrationTests(MongoIntegrationFixture fixture)
     {
         _fixture = fixture;
         _usageInvoices = new SubscriptionUsageInvoiceRepository(fixture.DbContextProvider);
+        _subscriptions = new SubscriptionRepository(fixture.DbContextProvider);
+    }
+
+    [Fact]
+    public async Task Settlement_writes_apply_only_to_the_revision_they_read()
+    {
+        var tenantId = MongoIntegrationFixture.NewTenantId();
+        var subscription = NewSubscription(tenantId);
+        await _subscriptions.TryCreateAsync(subscription, CancellationToken.None);
+
+        (await Write(tenantId, subscription.ItemId, Opening(amountMinor: 1_000)))
+            .Should().BeTrue();
+        (await Write(tenantId, subscription.ItemId, Opening(amountMinor: 5_000)))
+            .Should().BeFalse(because: "a settlement is already open");
+
+        (await Write(tenantId, subscription.ItemId, Adding(revision: 1, amountMinor: 3_000)))
+            .Should().BeTrue();
+        (await Write(tenantId, subscription.ItemId, Adding(revision: 1, amountMinor: 9_999)))
+            .Should().BeFalse(because: "it read revision 1, which is no longer stored");
+
+        (await Write(tenantId, subscription.ItemId, Clearing(revision: 1)))
+            .Should().BeFalse(because: "a retry that charged revision 1 must not clear revision 2");
+        var stored = await _subscriptions.GetByIdAsync(tenantId, subscription.ItemId, CancellationToken.None);
+        stored!.OutstandingSettlement!.AmountMinor.Should().Be(3_000);
+        stored.OutstandingSettlement.Revision.Should().Be(2);
+
+        (await Write(tenantId, subscription.ItemId, Clearing(revision: 2)))
+            .Should().BeTrue();
+        (await _subscriptions.GetByIdAsync(tenantId, subscription.ItemId, CancellationToken.None))!
+            .OutstandingSettlement.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task A_settlement_stored_before_revisions_existed_reads_as_revision_zero()
+    {
+        var tenantId = MongoIntegrationFixture.NewTenantId();
+        var subscription = NewSubscription(tenantId);
+        subscription.OutstandingSettlement = new OutstandingSettlement { SettlementId = "settle-1", AmountMinor = 1_000 };
+        await _subscriptions.TryCreateAsync(subscription, CancellationToken.None);
+        await _fixture.Collection<SubscriptionDetail>("Subscriptions").UpdateOneAsync(
+            MongoDB.Driver.Builders<SubscriptionDetail>.Filter.Eq(stored => stored.ItemId, subscription.ItemId),
+            MongoDB.Driver.Builders<SubscriptionDetail>.Update.Unset(stored => stored.OutstandingSettlement!.Revision),
+            cancellationToken: CancellationToken.None);
+        (await _fixture.Collection<MongoDB.Bson.BsonDocument>("Subscriptions")
+                .Find(MongoDB.Driver.Builders<MongoDB.Bson.BsonDocument>.Filter.Eq("_id", subscription.ItemId))
+                .FirstAsync())["OutstandingSettlement"].AsBsonDocument.Contains("Revision")
+            .Should().BeFalse(because: "this test is only meaningful against a document without the field");
+
+        (await Write(tenantId, subscription.ItemId, Clearing(revision: 0)))
+            .Should().BeTrue(because: "an old settlement has no revision field at all");
+    }
+
+    private Task<bool> Write(string tenantId, string subscriptionId, SubscriptionTransition transition) =>
+        _subscriptions.TryTransitionAsync(tenantId, subscriptionId, transition, CancellationToken.None);
+
+    private static SubscriptionTransition Opening(long amountMinor) =>
+        new(SubscriptionStatus.PastDue, SubscriptionStatus.PastDue)
+        {
+            RequireNoOutstandingSettlement = true,
+            OutstandingSettlement = new OutstandingSettlement
+            {
+                SettlementId = "settle-1",
+                AmountMinor = amountMinor,
+                Revision = 1
+            }
+        };
+
+    private static SubscriptionTransition Adding(int revision, long amountMinor) =>
+        new(SubscriptionStatus.PastDue, SubscriptionStatus.PastDue)
+        {
+            ExpectedOutstandingSettlementId = "settle-1",
+            ExpectedOutstandingRevision = revision,
+            OutstandingSettlement = new OutstandingSettlement
+            {
+                SettlementId = "settle-1",
+                AmountMinor = amountMinor,
+                Revision = revision + 1
+            }
+        };
+
+    private static SubscriptionTransition Clearing(int revision) =>
+        new(SubscriptionStatus.PastDue, SubscriptionStatus.Active)
+        {
+            ClearOutstandingSettlement = true,
+            ExpectedOutstandingSettlementId = "settle-1",
+            ExpectedOutstandingRevision = revision
+        };
+
+    private static SubscriptionDetail NewSubscription(string tenantId)
+    {
+        var id = Guid.NewGuid().ToString();
+
+        return new SubscriptionDetail
+        {
+            ItemId = id,
+            TenantId = tenantId,
+            OrganizationId = "org-race",
+            BillingAccountId = "acct-1",
+            Status = SubscriptionStatus.PastDue,
+            CurrencyCode = "CHF",
+            OrderId = $"sub:{id}"
+        };
     }
 
     [Fact]

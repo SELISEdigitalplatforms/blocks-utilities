@@ -17,6 +17,13 @@ public sealed class OutstandingSettlement
 {
     public string SettlementId { get; set; } = Guid.NewGuid().ToString("N");
 
+    /// <summary>
+    /// Goes up by one on every write. Each write is conditional on the revision it read, so two
+    /// writers can never silently overwrite each other's amounts (#882). 0 for a settlement stored
+    /// before revisions existed.
+    /// </summary>
+    public int Revision { get; set; }
+
     public long AmountMinor { get; set; }
 
     public string CurrencyCode { get; set; } = string.Empty;
