@@ -1403,7 +1403,9 @@ public sealed class SubscriptionRenewalService : ISubscriptionRenewalService
         {
             var invoice = await _usageInvoices.GetByIdAsync(subscription.TenantId, invoiceId, cancellationToken);
 
-            if (invoice is not { State: SubscriptionUsageInvoiceState.Outstanding })
+            // Pending as well as outstanding: a worker that died mid-handover leaves the invoice
+            // pending while the settlement already carries it, and the sweep would charge it again.
+            if (invoice is not { State: SubscriptionUsageInvoiceState.Outstanding or SubscriptionUsageInvoiceState.Pending })
             {
                 continue;
             }

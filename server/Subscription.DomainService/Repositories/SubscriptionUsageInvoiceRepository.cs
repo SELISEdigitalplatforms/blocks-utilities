@@ -204,11 +204,15 @@ public sealed class SubscriptionUsageInvoiceRepository : ISubscriptionUsageInvoi
             Builders<SubscriptionUsageInvoice>.Filter.And(
                 TenantFilter(tenantId),
                 Builders<SubscriptionUsageInvoice>.Filter.Eq(invoice => invoice.ItemId, invoiceId),
-                Builders<SubscriptionUsageInvoice>.Filter.Eq(
-                    invoice => invoice.State, SubscriptionUsageInvoiceState.Outstanding)),
+                // Pending too: a worker can die after the settlement took the invoice but before
+                // marking it, and a paid settlement must still close it or the sweep charges it again.
+                Builders<SubscriptionUsageInvoice>.Filter.In(
+                    invoice => invoice.State,
+                    [SubscriptionUsageInvoiceState.Outstanding, SubscriptionUsageInvoiceState.Pending])),
             Builders<SubscriptionUsageInvoice>.Update
                 .Set(invoice => invoice.State, SubscriptionUsageInvoiceState.Charged)
                 .Set(invoice => invoice.PaymentDetailId, paymentDetailId)
+                .Set(invoice => invoice.NextAttemptAtUtc, null)
                 .Set(invoice => invoice.LastUpdatedDateUtc, DateTime.UtcNow),
             cancellationToken: cancellationToken);
 

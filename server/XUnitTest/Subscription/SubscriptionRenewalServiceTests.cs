@@ -1889,6 +1889,25 @@ public sealed class SubscriptionRenewalServiceTests
     }
 
     [Fact]
+    public async Task A_paid_settlement_also_closes_an_invoice_a_dead_worker_left_pending()
+    {
+        var usageInvoices = new Mock<ISubscriptionUsageInvoiceRepository>();
+        usageInvoices
+            .Setup(repository => repository.GetByIdAsync(TenantId, "inv-1", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(OverageInvoice());
+        var subscription = NewSubscription(SubscriptionStatus.PastDue);
+        subscription.DunningAttemptCount = 1;
+        subscription.OutstandingSettlement = Outstanding(amountMinor: 2_160);
+        subscription.OutstandingSettlement.UsageInvoiceIds.Add("inv-1");
+        subscription.CurrentPeriodEndUtc = _time.GetUtcNow().UtcDateTime.AddDays(10);
+
+        await Service(usageInvoices: usageInvoices.Object).RenewAsync(subscription, CancellationToken.None);
+
+        usageInvoices.Verify(repository => repository.TryMarkSettledAsync(
+            TenantId, "inv-1", "pay-1", It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
     public async Task A_paid_settlement_with_no_overage_documents_nothing_new()
     {
         var usageInvoices = new Mock<ISubscriptionUsageInvoiceRepository>();

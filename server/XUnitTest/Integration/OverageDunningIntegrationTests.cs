@@ -45,8 +45,6 @@ public sealed class OverageDunningIntegrationTests
         await _fixture.Collection<SubscriptionUsageInvoice>("SubscriptionUsageInvoices")
             .InsertOneAsync(invoice, cancellationToken: CancellationToken.None);
 
-        (await _usageInvoices.TryMarkSettledAsync(tenantId, invoice.ItemId, "pay-1", CancellationToken.None))
-            .Should().BeFalse(because: "a pending invoice was never handed to a settlement");
         (await _usageInvoices.TryMarkOutstandingAsync(tenantId, invoice.ItemId, "card_declined", CancellationToken.None))
             .Should().BeTrue();
         (await _usageInvoices.TryMarkOutstandingAsync(tenantId, invoice.ItemId, "card_declined", CancellationToken.None))
@@ -66,5 +64,28 @@ public sealed class OverageDunningIntegrationTests
         stored!.State.Should().Be(SubscriptionUsageInvoiceState.Charged);
         stored.PaymentDetailId.Should().Be("pay-1");
         stored.LastError.Should().Be("card_declined");
+    }
+
+    [Fact]
+    public async Task A_settlement_paid_before_its_invoice_was_marked_still_closes_it()
+    {
+        var tenantId = MongoIntegrationFixture.NewTenantId();
+        var invoice = new SubscriptionUsageInvoice
+        {
+            TenantId = tenantId,
+            SubscriptionId = "sub-crash",
+            PeriodKey = "M20260801T000000Z",
+            CurrencyCode = "CHF",
+            TotalAmountMinor = 2_000,
+            State = SubscriptionUsageInvoiceState.Pending,
+            NextAttemptAtUtc = DateTime.UtcNow.AddMinutes(-1)
+        };
+        await _fixture.Collection<SubscriptionUsageInvoice>("SubscriptionUsageInvoices")
+            .InsertOneAsync(invoice, cancellationToken: CancellationToken.None);
+
+        (await _usageInvoices.TryMarkSettledAsync(tenantId, invoice.ItemId, "pay-1", CancellationToken.None))
+            .Should().BeTrue(because: "the worker died before marking it, but its settlement is paid");
+        (await _usageInvoices.ListDueAsync(tenantId, DateTime.UtcNow, 10, CancellationToken.None))
+            .Should().BeEmpty(because: "charging it again would collect the overage twice");
     }
 }

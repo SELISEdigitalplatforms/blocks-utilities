@@ -76,8 +76,8 @@ public interface ISubscriptionUsageInvoiceRepository
         CancellationToken cancellationToken);
 
     /// <summary>
-    /// Marks an outstanding invoice charged by the payment that paid its settlement. False unless it
-    /// is still outstanding.
+    /// Marks an invoice a paid settlement carried as charged by that payment. Accepts a pending one
+    /// too, left so by a worker that died mid-handover. False once it is charged or abandoned.
     /// </summary>
     Task<bool> TryMarkSettledAsync(
         string tenantId,
