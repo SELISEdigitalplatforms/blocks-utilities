@@ -171,4 +171,4 @@ Example, monthly usage period ending 31 January, default options: on 1 February 
 
 ### Open questions
 
-- **One settlement with mixed kinds.** If an overage and a plan-change amount are in the same settlement, the successful retry is one payment. The overage gets its usage document as above, but nothing issues a new document for the plan-change part, because its invoice was already issued when the change applied (and is credited under §4 only if it is never collected). Confirm that is acceptable, or decide whether the settlement retry should issue one combined document instead.
+- ~~**One settlement with mixed kinds.**~~ Resolved (Fahad, 2026-12-06): a usage document for the overage part only is fine; no combined document. Original question: if an overage and a plan-change amount are in the same settlement, the successful retry is one payment. The overage gets its usage document as above, but nothing issues a new document for the plan-change part, because its invoice was already issued when the change applied (and is credited under §4 only if it is never collected).
