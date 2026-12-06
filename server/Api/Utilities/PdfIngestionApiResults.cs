@@ -47,6 +47,7 @@ public static class PdfIngestionApiResults
     {
         PdfIngestionFailureKind.Validation => StatusCodes.Status400BadRequest,
         PdfIngestionFailureKind.NotFound => StatusCodes.Status404NotFound,
+        PdfIngestionFailureKind.Forbidden => StatusCodes.Status403Forbidden,
         PdfIngestionFailureKind.Unavailable => StatusCodes.Status503ServiceUnavailable,
         _ => StatusCodes.Status500InternalServerError
     };

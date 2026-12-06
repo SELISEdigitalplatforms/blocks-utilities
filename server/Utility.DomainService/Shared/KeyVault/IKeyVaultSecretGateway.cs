@@ -1,4 +1,4 @@
-namespace Payment.DomainService.Services;
+namespace Utility.DomainService.Shared.KeyVault;
 
 /// <summary>
 /// The narrowest possible view of the secret store: read one, write one.
@@ -14,10 +14,12 @@ public interface IKeyVaultSecretGateway
         string secretName,
         CancellationToken cancellationToken);
 
+    /// <param name="contentType">Key Vault content type of the value; JSON unless the caller says otherwise.</param>
     Task<bool> TrySetAsync(
         string secretName,
         string value,
-        CancellationToken cancellationToken);
+        CancellationToken cancellationToken,
+        string contentType = "application/json");
 }
 
 /// <summary>

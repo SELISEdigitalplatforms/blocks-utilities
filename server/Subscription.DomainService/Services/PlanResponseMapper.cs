@@ -93,6 +93,7 @@ public sealed class PlanResponseMapper : IPlanResponseMapper
                     CarryForwardCap = meter.CarryForwardCap,
                     IncludedQuantity = meter.IncludedQuantity,
                     OverageAllowed = meter.OverageAllowed,
+                    Unlimited = meter.Unlimited,
                     ThresholdPercents = [.. meter.ThresholdPercents],
                     SubLimits = [.. meter.EffectiveSubLimits().Select(DescribeSubLimit)],
                     RateTables = meter.RateTables

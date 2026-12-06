@@ -135,6 +135,19 @@ describe("formatPrice", () => {
 });
 
 describe("formatMeterAllowance", () => {
+  it("reads an unlimited meter as unlimited, never as zero included (spec 010)", () => {
+    const description = formatMeterAllowance({
+      displayName: "Signatures",
+      unitLabel: "signature",
+      includedQuantity: 0,
+      overageAllowed: false,
+      unlimited: true,
+    });
+
+    expect(description).toContain("Unlimited signatures");
+    expect(description).not.toContain("0 ");
+  });
+
   it("says overage is billed only when there is a table to price it against", () => {
     const description = formatMeterAllowance({
       displayName: "API calls",

@@ -201,6 +201,7 @@ const PlanBuilderWizard = ({
       includedQuantity: meter?.includedQuantity ?? 0,
       resetPolicy: meter?.resetPolicy ?? 0,
       overageAllowed: meter?.overageAllowed ?? false,
+      unlimited: meter?.unlimited ?? false,
       // Only the currency matters to the summary — its presence is what decides whether
       // overage reads as billed or given away.
       rateTables: (meter?.rateTables ?? [])

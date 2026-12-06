@@ -84,21 +84,21 @@ public sealed class FinancialDocumentNumberAllocator : IFinancialDocumentNumberA
     private const string CustomerCounterId = "CUS";
 
     /// <summary>
-    /// <c>AML-TIE-0042</c>: the merchant, the plan family (<c>tier</c>, never the plan <c>tier-5</c>),
-    /// the sequence. Four digits rather than the document number's six: a customer number is read
-    /// out over the phone, and the sequence is shared by every plan family so it stays unique
-    /// without the family being part of the count.
+    /// <c>AML-LA-00042</c>: the merchant's first three letters, the industry the plan family names
+    /// in two letters, then the sequence in five digits. Five, so a growing customer base does not
+    /// outgrow the padding; the sequence is shared by every family, so it stays unique without the
+    /// family being part of the count.
     /// </summary>
     public static string CustomerNumber(string? merchantName, string? planFamily, long sequence) =>
-        $"{Letters(merchantName, "CUS")}-{Letters(planFamily, "GEN")}-" +
-        sequence.ToString("D4", CultureInfo.InvariantCulture);
+        $"{Letters(merchantName, 3, "CUS")}-{Letters(planFamily, 2, "GE")}-" +
+        sequence.ToString("D5", CultureInfo.InvariantCulture);
 
-    /// <summary>The first three letters, upper-cased, skipping digits, spaces and punctuation.</summary>
-    private static string Letters(string? text, string fallback)
+    /// <summary>The first letters, upper-cased, skipping digits, spaces and punctuation.</summary>
+    private static string Letters(string? text, int count, string fallback)
     {
-        var letters = new string((text ?? string.Empty).Where(char.IsLetter).Take(3).ToArray());
+        var letters = new string((text ?? string.Empty).Where(char.IsLetter).Take(count).ToArray());
 
-        return letters.Length == 0 ? fallback : letters.ToUpperInvariant();
+        return letters.Length == count ? letters.ToUpperInvariant() : fallback;
     }
 
     /// <summary>

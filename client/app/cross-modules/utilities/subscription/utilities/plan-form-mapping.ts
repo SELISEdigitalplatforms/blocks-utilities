@@ -74,6 +74,7 @@ const toPlanDefinition = (values: CreateSubscriptionPlanFormValues) => ({
     carryForwardCap: meter.carryForwardCap,
     includedQuantity: meter.includedQuantity,
     overageAllowed: meter.overageAllowed,
+    unlimited: meter.unlimited,
     thresholdPercents: meter.thresholdPercents,
     rateTables: meter.rateTables.map((table) => ({
       currencyCode: table.currencyCode,
@@ -258,6 +259,7 @@ export const planToFormValues = (
     carryForwardCap: meter.carryForwardCap ?? undefined,
     includedQuantity: meter.includedQuantity,
     overageAllowed: meter.overageAllowed,
+    unlimited: meter.unlimited ?? false,
     thresholdPercents: meter.thresholdPercents ?? [],
     rateTables: (meter.rateTables ?? []).map((table) => ({
       currencyCode: table.currencyCode,

@@ -97,5 +97,16 @@ public enum SubscriptionWorkType
     /// The credit counterpart of <see cref="PlanMeterRatesPropagation"/>, with the same key shape and
     /// the same reasons for running off the request. Reads the terms from the catalogue when it runs.
     /// </remarks>
-    PlanCreditTermsPropagation = 15
+    PlanCreditTermsPropagation = 15,
+
+    /// <summary>
+    /// Re-read a charge that was accepted and applied, until its money is captured or it fails.
+    /// </summary>
+    /// <remarks>
+    /// Spec 009. Under manual capture the provider only holds the money when a charge is accepted;
+    /// this is how the subscription learns that the hold lapsed, was cancelled, or was declined
+    /// late. The work key names the payment and the check number; a pending payment schedules the
+    /// next check itself.
+    /// </remarks>
+    ChargeSettlementWatch = 16
 }

@@ -1,3 +1,4 @@
+using Subscription.DomainService.Utilities;
 using FluentValidation;
 using Payment.DomainService.Utilities;
 using Subscription.DomainService.Requests;
@@ -61,6 +62,8 @@ public sealed class UpdateMerchantProfileRequestValidator :
             RuleFor(request => request.Address!.CountryCode)
                 .Length(2)
                 .Matches("^[A-Za-z]{2}$")
+                .Must(IsoCountryCodes.IsAssigned)
+                .WithMessage("'Country Code' must be an ISO 3166-1 country code.")
                 .When(request => !string.IsNullOrWhiteSpace(request.Address!.CountryCode));
         });
     }

@@ -144,19 +144,19 @@ public sealed class SubscriptionFinancialDocumentIssuerTests
         _numbers
             .Setup(numbers => numbers.AllocateCustomerNumberAsync(
                 TenantId, "AmLora", "tier", It.IsAny<CancellationToken>()))
-            .ReturnsAsync("AML-TIE-0001");
+            .ReturnsAsync("AML-TI-00001");
         _profiles
             .Setup(profiles => profiles.ClaimCustomerNumberAsync(
-                TenantId, OrganizationId, "AML-TIE-0001", It.IsAny<CancellationToken>()))
-            .ReturnsAsync("AML-TIE-0001");
+                TenantId, OrganizationId, "AML-TI-00001", It.IsAny<CancellationToken>()))
+            .ReturnsAsync("AML-TI-00001");
 
         var document = await Issuer().IssueDocumentForPaymentAsync(
             TenantId, "pay-1", "corr-1", CancellationToken.None);
 
-        document!.Subscriber.CustomerNumber.Should().Be("AML-TIE-0001");
+        document!.Subscriber.CustomerNumber.Should().Be("AML-TI-00001");
         _profiles.Verify(
             profiles => profiles.ClaimCustomerNumberAsync(
-                TenantId, OrganizationId, "AML-TIE-0001", It.IsAny<CancellationToken>()),
+                TenantId, OrganizationId, "AML-TI-00001", It.IsAny<CancellationToken>()),
             Times.Once);
     }
 
@@ -172,12 +172,12 @@ public sealed class SubscriptionFinancialDocumentIssuerTests
         _numbers
             .Setup(numbers => numbers.AllocateCustomerNumberAsync(
                 TenantId, It.IsAny<string?>(), "tier", It.IsAny<CancellationToken>()))
-            .ReturnsAsync("BLO-TIE-0001");
+            .ReturnsAsync("BLO-TI-00001");
 
         var document = await Issuer(catalogue.Object).IssueDocumentForPaymentAsync(
             TenantId, "pay-1", "corr-1", CancellationToken.None);
 
-        document!.Subscriber.CustomerNumber.Should().Be("BLO-TIE-0001",
+        document!.Subscriber.CustomerNumber.Should().Be("BLO-TI-00001",
             because: "the snapshot taken before families existed has no family, the live plan does");
     }
 
@@ -189,12 +189,12 @@ public sealed class SubscriptionFinancialDocumentIssuerTests
         _numbers
             .Setup(numbers => numbers.AllocateCustomerNumberAsync(
                 TenantId, It.IsAny<string?>(), null, It.IsAny<CancellationToken>()))
-            .ReturnsAsync("BLO-GEN-0001");
+            .ReturnsAsync("BLO-GE-00001");
 
         var document = await Issuer().IssueDocumentForPaymentAsync(
             TenantId, "pay-1", "corr-1", CancellationToken.None);
 
-        document!.Subscriber.CustomerNumber.Should().Be("BLO-GEN-0001",
+        document!.Subscriber.CustomerNumber.Should().Be("BLO-GE-00001",
             because: "the plan code 'pro' is a plan, not a family, and must not be passed off as one");
     }
 
@@ -210,13 +210,13 @@ public sealed class SubscriptionFinancialDocumentIssuerTests
                 TenantId = TenantId,
                 OrganizationId = OrganizationId,
                 LegalName = "Northwind Trading AG",
-                CustomerNumber = "AML-STA-0007"
+                CustomerNumber = "AML-ST-00007"
             });
 
         var document = await Issuer().IssueDocumentForPaymentAsync(
             TenantId, "pay-1", "corr-1", CancellationToken.None);
 
-        document!.Subscriber.CustomerNumber.Should().Be("AML-STA-0007");
+        document!.Subscriber.CustomerNumber.Should().Be("AML-ST-00007");
         _numbers.Verify(
             numbers => numbers.AllocateCustomerNumberAsync(
                 It.IsAny<string>(), It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()),
@@ -231,16 +231,16 @@ public sealed class SubscriptionFinancialDocumentIssuerTests
         _numbers
             .Setup(numbers => numbers.AllocateCustomerNumberAsync(
                 TenantId, It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync("CUS-PRO-0002");
+            .ReturnsAsync("CUS-PR-00002");
         _profiles
             .Setup(profiles => profiles.ClaimCustomerNumberAsync(
-                TenantId, OrganizationId, "CUS-PRO-0002", It.IsAny<CancellationToken>()))
-            .ReturnsAsync("CUS-PRO-0001");
+                TenantId, OrganizationId, "CUS-PR-00002", It.IsAny<CancellationToken>()))
+            .ReturnsAsync("CUS-PR-00001");
 
         var document = await Issuer().IssueDocumentForPaymentAsync(
             TenantId, "pay-1", "corr-1", CancellationToken.None);
 
-        document!.Subscriber.CustomerNumber.Should().Be("CUS-PRO-0001",
+        document!.Subscriber.CustomerNumber.Should().Be("CUS-PR-00001",
             because: "the profile's number wins over the candidate that lost the race");
     }
 
