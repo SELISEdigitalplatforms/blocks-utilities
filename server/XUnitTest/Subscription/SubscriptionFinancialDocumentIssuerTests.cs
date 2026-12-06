@@ -492,6 +492,72 @@ public sealed class SubscriptionFinancialDocumentIssuerTests
     }
 
     [Fact]
+    public async Task A_quantity_increase_is_billed_as_the_new_seats_less_the_old_dated_from_the_change()
+    {
+        // The case from issue #854: Teams went from 1 to 5 seats at 12.00 a month, part way through
+        // the month. The invoice printed the whole month as its period and no quantity or price.
+        Subscribed(subscription => subscription.QuantityItems =
+        [
+            new SubscriptionQuantityItem
+            {
+                ItemKey = "seats",
+                UnitLabel = "Seats",
+                Quantity = 5,
+                UnitAmountMinor = 1_200
+            }
+        ]);
+        SettledRenewal(payment =>
+        {
+            payment.OrderId = SubscriptionConstants.SettlementOrderIdFor(
+                SubscriptionId,
+                SettlementReservationKind.QuantityIncrease,
+                "res-5");
+            payment.PreciseAmount = 32.20m;
+            payment.SubscriptionGrossAmountMinor = null;
+            payment.SubscriptionBuiltInDiscountMinor = null;
+            payment.SubscriptionPromotionalDiscountMinor = null;
+            payment.SubscriptionNetAmountMinor = null;
+            payment.SubscriptionTaxAmountMinor = null;
+            payment.SubscriptionCreditAmountMinor = null;
+            payment.SubscriptionSettlement = new SubscriptionSettlementBreakdown
+            {
+                Outgoing = new SubscriptionSettlementSide
+                {
+                    GrossAmountMinor = 1_200,
+                    PeriodTotalMinor = 1_200,
+                    ProratedValueMinor = 805
+                },
+                Target = new SubscriptionSettlementSide
+                {
+                    GrossAmountMinor = 6_000,
+                    PeriodTotalMinor = 6_000,
+                    ProratedValueMinor = 4_025
+                },
+                NetSettlementMinor = 3_220
+            };
+        });
+
+        var document = await Issuer().IssueDocumentForPaymentAsync(
+            TenantId, "pay-1", "corr-1", CancellationToken.None);
+
+        document!.Lines.Should().HaveCount(2);
+
+        var added = document.Lines[0];
+        added.Quantity.Should().Be(5);
+        added.UnitAmountMinor.Should().Be(1_200);
+        added.AmountMinor.Should().Be(4_025);
+        added.Period!.LocalStart.Should().Be("2026-08-25", "the change bills from the day it happened");
+
+        var given = document.Lines[1];
+        given.Quantity.Should().Be(1, "the old count is the old price over the unit price");
+        given.UnitAmountMinor.Should().Be(1_200);
+        given.AmountMinor.Should().Be(-805);
+        given.Period!.LocalStart.Should().Be("2026-08-25");
+
+        document.Lines.Sum(line => line.AmountMinor).Should().Be(3_220);
+    }
+
+    [Fact]
     public async Task A_settlement_invoice_carries_its_two_sided_breakdown()
     {
         Subscribed();
@@ -541,7 +607,12 @@ public sealed class SubscriptionFinancialDocumentIssuerTests
         // explain one. The invoice has to carry both sides or the subscriber cannot check it.
         document!.Settlement.Should().NotBeNull();
         document.Settlement!.NetSettlementMinor.Should().Be(6_000);
-        document.Lines.Should().ContainSingle();
+
+        // Two lines, the new terms and the unused old ones, adding up to the net amount (issue #854).
+        document.Lines.Should().HaveCount(2);
+        document.Lines.Sum(line => line.AmountMinor).Should().Be(document.Amounts.NetSubtotalMinor);
+        document.Lines[1].AmountMinor.Should().Be(-2_730,
+            "the old terms' 3,000 prorated value, less its 9% tax share, is what the change gives back");
 
         // Both sides carry a real period and tax, so this exercises the main split rather than the
         // empty-breakdown fallback: net 5,460 and tax 540 out of the 6,000 total.
@@ -635,9 +706,10 @@ public sealed class SubscriptionFinancialDocumentIssuerTests
         var document = await Issuer().IssueDocumentForPaymentAsync(
             TenantId, "pay-1", "corr-1", CancellationToken.None);
 
-        document!.Lines.Should().ContainSingle();
-        document.Lines[0].AmountMinor.Should().Be(document.Amounts.NetSubtotalMinor);
+        document!.Lines.Should().HaveCount(2);
+        document.Lines.Sum(line => line.AmountMinor).Should().Be(document.Amounts.NetSubtotalMinor);
         document.Lines[0].AmountMinor.Should().BeGreaterThan(0);
+        document.Lines[1].AmountMinor.Should().BeLessThanOrEqualTo(0);
     }
 
     [Fact]
