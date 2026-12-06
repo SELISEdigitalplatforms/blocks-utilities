@@ -70,13 +70,10 @@ public static class FinancialDocumentHtmlTemplate
             AppendTrial(html, trial, document);
         }
 
+        // A plan or quantity change is stated as lines like any other invoice: the new terms and
+        // the unused time on the old ones, each dated, then one set of totals. The settlement stays
+        // on the stored document; printed as its own table it repeated the total (issue #854).
         AppendLines(html, document, money);
-
-        if (document.Settlement is { } settlement)
-        {
-            AppendSettlement(html, settlement, money);
-        }
-
         AppendTotals(html, document, money);
         AppendPaymentCard(html, document);
 
@@ -288,7 +285,7 @@ public static class FinancialDocumentHtmlTemplate
 
         html.Append("<div class=\"section\">Details</div>");
         html.Append("<table class=\"lines details\">").Append(DetailsColumns).Append("<thead><tr>");
-        html.Append("<th>Item</th><th>Description</th><th>Period</th>");
+        html.Append("<th>Description</th><th>Period</th>");
         html.Append("<th class=\"num\">Qty</th>");
         html.Append("<th class=\"num\">Disc.</th>");
         html.Append("<th class=\"num\">Price</th><th class=\"num\">Value</th>");
@@ -299,15 +296,10 @@ public static class FinancialDocumentHtmlTemplate
         // bought alongside a calendar-aligned stub.
         var period = PeriodCell(document.Period);
 
-        for (var index = 0; index < document.Lines.Count; index++)
+        // No item numbers: a row number told the reader nothing the row's place did not (issue #854).
+        foreach (var line in document.Lines)
         {
-            var line = document.Lines[index];
-
-            // Numbered in tens, as the reference numbers its first item "10": the convention that
-            // leaves room to insert a line between two others without renumbering either.
-            html.Append("<tr><td>")
-                .Append(((index + 1) * 10).ToString(CultureInfo.InvariantCulture))
-                .Append("</td><td>").Append(Escape(line.Description));
+            html.Append("<tr><td>").Append(Escape(line.Description));
 
             // The item key under the description: it is what tells two lines with the same wording
             // apart.
@@ -421,11 +413,11 @@ public static class FinancialDocumentHtmlTemplate
     /// five-digit amount, CHF 12'345.00 and its negative, on one line.
     /// </summary>
     /// <remarks>
-    /// Item and Description add up to <see cref="FactsColumnStart"/>, which puts the Period heading
+    /// Description is exactly <see cref="FactsColumnStart"/> wide, which puts the Period heading
     /// on the same vertical axis as the facts column above it, on every kind of document.
     /// </remarks>
     private const string DetailsColumns =
-        "<colgroup><col style=\"width:10mm\"><col style=\"width:62mm\"><col style=\"width:28mm\">" +
+        "<colgroup><col style=\"width:72mm\"><col style=\"width:28mm\">" +
         "<col style=\"width:10mm\"><col style=\"width:10mm\"><col style=\"width:19mm\">" +
         "<col style=\"width:21mm\"></colgroup>";
 
@@ -434,7 +426,7 @@ public static class FinancialDocumentHtmlTemplate
 
     /// <summary>
     /// The reference's axis: where the facts column and the Period column both begin, 72 mm into
-    /// the page's content, 97 mm from the paper's left edge. Item 10 + Description 62.
+    /// the page's content, 97 mm from the paper's left edge: the Description column's width.
     /// </summary>
     private const string FactsColumnStart = "72mm";
 
@@ -490,113 +482,12 @@ public static class FinancialDocumentHtmlTemplate
         FinancialDocumentMoneyFormatter money,
         long amountMinor)
     {
-        html.Append("<tr><td></td><td>").Append(Escape(label)).Append("</td><td></td><td></td>");
+        html.Append("<tr><td>").Append(Escape(label)).Append("</td><td></td><td></td>");
         html.Append("<td class=\"num\">")
             .Append(basisPoints is > 0 ? Escape(Percent(basisPoints.Value)) : string.Empty)
             .Append("</td><td></td>");
         html.Append("<td class=\"num\">").Append(Escape(money.FormatFigure(amountMinor)))
             .Append("</td></tr>");
-    }
-
-    /// <summary>
-    /// The two sides of a plan or quantity change.
-    /// </summary>
-    /// <remarks>
-    /// A settlement is a subtraction, not a discounted price, so a single subtotal cannot explain it.
-    /// The subscriber asking why they were charged a part-month figure is asking about the period they
-    /// left and the period they joined, and this is the only place a document can answer that.
-    /// </remarks>
-    /// <summary>
-    /// Renders one settlement — or two, when a prepaid opening-stub upgrade settled the stub and
-    /// the annual period it already paid for together.
-    /// </summary>
-    /// <remarks>
-    /// Two sections share one combined total rather than each carrying its own: credit was spent
-    /// once against the combination, not against either side in isolation — see
-    /// <see cref="Payment.DomainService.Entities.SubscriptionSettlementBreakdown.Annual"/> — so a
-    /// per-section credit-and-net line would either double-count it or have to be left blank on
-    /// one side, either of which reads as a mistake rather than as the two-part settlement it is.
-    /// </remarks>
-    private static void AppendSettlement(
-        StringBuilder html,
-        Payment.DomainService.Entities.SubscriptionSettlementBreakdown settlement,
-        FinancialDocumentMoneyFormatter money)
-    {
-        var isComposite = settlement.Annual is not null;
-
-        html.Append("<div class=\"label spaced\">")
-            .Append(Escape(isComposite ? "Opening stub adjustment" : "How this change was settled"))
-            .Append("</div>");
-        AppendSettlementSection(html, settlement, money, showOwnTotal: !isComposite);
-
-        if (settlement.Annual is { } annual)
-        {
-            html.Append("<div class=\"label spaced\">Prepaid annual-period adjustment</div>");
-            AppendSettlementSection(html, annual, money, showOwnTotal: false);
-
-            html.Append("<table class=\"totals\">");
-            if (settlement.CreditConsumedMinor != 0)
-            {
-                AppendTotalRow(html, "Account credit applied", money, -settlement.CreditConsumedMinor);
-            }
-            AppendTotalRow(html, "Net settlement", money, settlement.NetSettlementMinor, strong: true);
-            html.Append("</table>");
-        }
-    }
-
-    private static void AppendSettlementSection(
-        StringBuilder html,
-        Payment.DomainService.Entities.SubscriptionSettlementBreakdown settlement,
-        FinancialDocumentMoneyFormatter money,
-        bool showOwnTotal)
-    {
-        html.Append("<table class=\"lines\"><thead><tr><th></th>");
-        html.Append("<th class=\"num\">Previous terms</th>");
-        html.Append("<th class=\"num\">New terms</th></tr></thead><tbody>");
-
-        AppendSettlementRow(html, "Period total before discounts", money,
-            settlement.Outgoing.GrossAmountMinor, settlement.Target.GrossAmountMinor);
-        AppendSettlementRow(html, "Automatic and volume discounts", money,
-            -settlement.Outgoing.BuiltInDiscountMinor, -settlement.Target.BuiltInDiscountMinor);
-        AppendSettlementRow(html, "Promotional discount", money,
-            -settlement.Outgoing.PromotionalDiscountMinor,
-            -settlement.Target.PromotionalDiscountMinor);
-        AppendSettlementRow(html, "VAT", money,
-            settlement.Outgoing.TaxAmountMinor, settlement.Target.TaxAmountMinor);
-        AppendSettlementRow(html, "Full period", money,
-            settlement.Outgoing.PeriodTotalMinor, settlement.Target.PeriodTotalMinor);
-        AppendSettlementRow(html, "Counted in this settlement", money,
-            settlement.Outgoing.ProratedValueMinor, settlement.Target.ProratedValueMinor);
-
-        html.Append("</tbody></table><table class=\"totals\">");
-        AppendTotalRow(html, "Unused value on previous terms", money,
-            -settlement.Outgoing.ProratedValueMinor);
-        AppendTotalRow(html, "Remaining value on new terms", money,
-            settlement.Target.ProratedValueMinor);
-
-        if (showOwnTotal)
-        {
-            if (settlement.CreditConsumedMinor != 0)
-            {
-                AppendTotalRow(html, "Account credit applied", money, -settlement.CreditConsumedMinor);
-            }
-
-            AppendTotalRow(html, "Net settlement", money, settlement.NetSettlementMinor, strong: true);
-        }
-
-        html.Append("</table>");
-    }
-
-    private static void AppendSettlementRow(
-        StringBuilder html,
-        string label,
-        FinancialDocumentMoneyFormatter money,
-        long outgoing,
-        long target)
-    {
-        html.Append("<tr><td>").Append(Escape(label)).Append("</td>");
-        html.Append("<td class=\"num\">").Append(Escape(money.Format(outgoing))).Append("</td>");
-        html.Append("<td class=\"num\">").Append(Escape(money.Format(target))).Append("</td></tr>");
     }
 
     private static void AppendTotals(
