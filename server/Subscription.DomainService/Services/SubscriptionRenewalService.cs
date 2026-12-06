@@ -1568,6 +1568,16 @@ public sealed class SubscriptionRenewalService : ISubscriptionRenewalService
         return true;
     }
 
+    /// <summary>Whether a stored settlement still holds everything a paid retry charged.</summary>
+    private static bool Contains(OutstandingSettlement current, OutstandingSettlement paid) =>
+        current.AmountMinor >= paid.AmountMinor &&
+        current.NetAmountMinor >= paid.NetAmountMinor &&
+        current.TaxAmountMinor >= paid.TaxAmountMinor &&
+        current.GrossAmountMinor >= paid.GrossAmountMinor &&
+        current.BuiltInDiscountMinor >= paid.BuiltInDiscountMinor &&
+        current.PromotionalDiscountMinor >= paid.PromotionalDiscountMinor &&
+        paid.UsageInvoiceIds.All(current.UsageInvoiceIds.Contains);
+
     private async Task AfterSettlementPaidAsync(
         SubscriptionDetail subscription,
         OutstandingSettlement paid,
@@ -1615,7 +1625,56 @@ public sealed class SubscriptionRenewalService : ISubscriptionRenewalService
                 return false;
             }
 
+            if (!Contains(current, paid))
+            {
+                // Something already took the paid part out (another retry cleared or deducted it).
+                // Subtracting again would go negative or forgive what was added, so a person looks.
+                _logger.LogError(
+                    "A paid outstanding settlement was not deducted because the stored settlement no " +
+                    "longer contains what was paid SubscriptionId={SubscriptionId} PaymentId={PaymentId}",
+                    PaymentLogValue.Id(subscription.ItemId),
+                    PaymentLogValue.Id(paymentDetailId));
+
+                return false;
+            }
+
             var basis = SettlementBasis.Of(current);
+
+            if (current.AmountMinor == paid.AmountMinor)
+            {
+                // Same amount, newer revision: only an attempt count moved (a concurrent declined
+                // retry), so what was paid is all that was owed.
+                var cleared = await _subscriptions.TryTransitionAsync(
+                    subscription.TenantId,
+                    subscription.ItemId,
+                    new SubscriptionTransition(stored.Status, SubscriptionStatus.Active)
+                    {
+                        ClearOutstandingSettlement = true,
+                        ExpectedOutstandingSettlementId = basis!.Value.SettlementId,
+                        ExpectedOutstandingRevision = basis.Value.Revision,
+                        ClearPastDueSinceAt = true,
+                        DunningAttemptCount = 0,
+                        NextFeeBillingAtUtc = stored.CurrentPeriodEndUtc,
+                        LastRenewalPaymentDetailId = paymentDetailId,
+                        Event = _events.CreateRenewalOutcome(
+                            stored,
+                            SubscriptionConstants.SubscriptionChargeSettled,
+                            paid.SettlementId,
+                            stored.DunningAttemptCount,
+                            stored.CorrelationId)
+                    },
+                    cancellationToken);
+
+                if (cleared)
+                {
+                    _cache.Invalidate(subscription.TenantId, subscription.OrganizationId);
+
+                    return true;
+                }
+
+                continue;
+            }
+
             current.AmountMinor -= paid.AmountMinor;
             current.NetAmountMinor -= paid.NetAmountMinor;
             current.TaxAmountMinor -= paid.TaxAmountMinor;

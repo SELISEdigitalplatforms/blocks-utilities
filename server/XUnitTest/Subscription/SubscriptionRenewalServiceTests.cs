@@ -2023,6 +2023,51 @@ public sealed class SubscriptionRenewalServiceTests
     }
 
     [Fact]
+    public async Task A_paid_retry_never_deducts_from_a_settlement_that_no_longer_holds_what_it_paid()
+    {
+        var subscription = NewSubscription(SubscriptionStatus.PastDue);
+        subscription.DunningAttemptCount = 1;
+        subscription.OutstandingSettlement = Outstanding(amountMinor: 8_900);
+        subscription.OutstandingSettlement.Revision = 1;
+        subscription.CurrentPeriodEndUtc = _time.GetUtcNow().UtcDateTime.AddDays(10);
+        var stored = NewSubscription(SubscriptionStatus.PastDue);
+        stored.OutstandingSettlement = Outstanding(amountMinor: 3_000);
+        stored.OutstandingSettlement.Revision = 3;
+        _subscriptions
+            .Setup(repository => repository.GetByIdAsync(TenantId, "sub-1", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(stored);
+        var written = TransitionsAnswering(false);
+
+        await Service().RenewAsync(subscription, CancellationToken.None);
+
+        written.Should().ContainSingle("only the refused clear; nothing may push the amount below zero");
+    }
+
+    [Fact]
+    public async Task A_paid_retry_clears_when_only_the_attempt_count_moved_meanwhile()
+    {
+        var subscription = NewSubscription(SubscriptionStatus.PastDue);
+        subscription.DunningAttemptCount = 1;
+        subscription.OutstandingSettlement = Outstanding(amountMinor: 8_900);
+        subscription.OutstandingSettlement.Revision = 1;
+        subscription.CurrentPeriodEndUtc = _time.GetUtcNow().UtcDateTime.AddDays(10);
+        var stored = NewSubscription(SubscriptionStatus.PastDue);
+        stored.OutstandingSettlement = Outstanding(amountMinor: 8_900);
+        stored.OutstandingSettlement.Revision = 2;
+        _subscriptions
+            .Setup(repository => repository.GetByIdAsync(TenantId, "sub-1", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(stored);
+        var written = TransitionsAnswering(false, true);
+
+        await Service().RenewAsync(subscription, CancellationToken.None);
+
+        written.Should().HaveCount(2);
+        written[1].NewStatus.Should().Be(SubscriptionStatus.Active);
+        written[1].ClearOutstandingSettlement.Should().BeTrue();
+        written[1].ExpectedOutstandingRevision.Should().Be(2);
+    }
+
+    [Fact]
     public async Task A_late_failure_that_lost_the_race_adds_to_the_settlement_as_now_stored()
     {
         var subscription = NewSubscription(SubscriptionStatus.Active);
