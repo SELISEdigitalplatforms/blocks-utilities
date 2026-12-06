@@ -210,7 +210,11 @@ Decided by Fahad, 2026-12-06. Found while checking Amendment 1. Both problems ex
 
 When the period fee is not due yet (for example, an overage settlement opened mid-period), a paid settlement still moves the subscription to `Active` with count 0, as today.
 
-**Not changed:** the lost-race path (#882) that clears a settlement after deducting the amount paid still moves to `Active`. It doesn't charge the period in the same run, and the sweep renews the due period straight away. Making it keep the status would leave an `Unpaid` subscription that no sweep ever picks up.
+**A paid retry that lost the race (#882)** follows the same rule, and the run carries on instead of stopping (Fahad, 2026-12-06):
+
+- When subtracting what was paid leaves nothing, the settlement is cleared. If the period fee is also due, the status and dunning count stay as they are. Otherwise the subscription goes `Active` with count 0, as above.
+- After any deduction (cleared, or something left), the same run re-reads the subscription and continues while it still holds its charge lease. What is left of the settlement is charged on a new key, because the revision moved. Then the period is charged if it's due. That's at most three settlement rounds per run, and the run only continues from `Active`, `PastDue` or `Unpaid`.
+- So an `Unpaid` recovery that lost the race doesn't depend on a sweep (none looks at `Unpaid`), and it doesn't stop with money still owed while the card that just worked is on file.
 
 ### 2. One charge at a time per subscription
 
@@ -242,6 +246,9 @@ When the period fee is not due yet (for example, an overage settlement opened mi
 - Unpaid recovery: settlement paid, period due and paid → `Active`.
 - PastDue retry: settlement paid, period due and declined → `PastDue` with the next attempt number, or `Unpaid` when attempts run out.
 - Settlement paid, period not due → `Active`, count 0 (unchanged).
+- Paid retry loses the race, nothing left, period due → status and count kept, and the period is charged in the same run.
+- Paid retry loses the race, something left → the remainder is charged in the same run on a new key, then the period.
+- Paid retry loses the race and the re-read shows the subscription cancelled → nothing more is charged.
 - Lease held → no charge; the sweep skips, the work item retries, recovery leaves the link pending.
 - Lease taken → the run uses the subscription as returned by the lease write.
 - Lease released after a charge, and after an exception.
