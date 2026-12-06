@@ -3,6 +3,8 @@
 // RecurringPaymentPreflightService makes before charging a stored card. Read-only.
 //
 // Usage (DbConnectionString comes from BlocksRootDb.Tenants, keyed by TenantId):
+//   If DbConnectionString starts with "enc:" it is encrypted at rest (Genesis 4.6.9+): connect with the cluster admin
+//   Mongo login instead and add --eval "db = db.getSiblingDB('<DBName>')" before the script.
 //   mongosh "<tenant DbConnectionString>" scripts/diagnose-stored-card.js
 
 // The tenant's DBName from BlocksRootDb.Tenants.
