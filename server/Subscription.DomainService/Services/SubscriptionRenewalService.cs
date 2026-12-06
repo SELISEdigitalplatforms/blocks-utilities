@@ -1521,18 +1521,25 @@ public sealed class SubscriptionRenewalService : ISubscriptionRenewalService
             return false;
         }
 
+        // Spec 009 Amendment 2: with the period also due, the period charge that follows decides the
+        // status. Going Active here would let its decline land in PastDue, which grants access, and
+        // resetting the count would reuse an earlier declined attempt's renewal key for this period.
+        var periodDue = subscription.CurrentPeriodEndUtc <= now;
+
         var applied = await _subscriptions.TryTransitionAsync(
             subscription.TenantId,
             subscription.ItemId,
-            new SubscriptionTransition(subscription.Status, SubscriptionStatus.Active)
+            new SubscriptionTransition(
+                subscription.Status,
+                periodDue ? subscription.Status : SubscriptionStatus.Active)
             {
                 ClearOutstandingSettlement = true,
                 // Only what was charged may be cleared (#882).
                 ExpectedOutstandingSettlementId = outstanding.SettlementId,
                 ExpectedOutstandingRevision = outstanding.Revision,
-                ClearPastDueSinceAt = true,
-                DunningAttemptCount = 0,
-                NextFeeBillingAtUtc = subscription.CurrentPeriodEndUtc,
+                ClearPastDueSinceAt = !periodDue,
+                DunningAttemptCount = periodDue ? null : 0,
+                NextFeeBillingAtUtc = periodDue ? null : subscription.CurrentPeriodEndUtc,
                 LastRenewalPaymentDetailId = outcome.Value,
                 Event = _events.CreateRenewalOutcome(
                     subscription,
@@ -1556,11 +1563,16 @@ public sealed class SubscriptionRenewalService : ISubscriptionRenewalService
 
         // The in-memory copy must agree with what was just written, because a period that is also
         // due continues straight into the ordinary renewal, which compares against it.
-        subscription.Status = SubscriptionStatus.Active;
-        subscription.DunningAttemptCount = 0;
-        subscription.PastDueSinceUtc = null;
         subscription.OutstandingSettlement = null;
-        subscription.NextFeeBillingAtUtc = subscription.CurrentPeriodEndUtc;
+
+        if (!periodDue)
+        {
+            subscription.Status = SubscriptionStatus.Active;
+            subscription.DunningAttemptCount = 0;
+            subscription.PastDueSinceUtc = null;
+            subscription.NextFeeBillingAtUtc = subscription.CurrentPeriodEndUtc;
+        }
+
         _cache.Invalidate(subscription.TenantId, subscription.OrganizationId);
 
         if (outcome.Value is { Length: > 0 } paymentDetailId)

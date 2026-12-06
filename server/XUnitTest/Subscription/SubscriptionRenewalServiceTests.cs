@@ -1742,8 +1742,82 @@ public sealed class SubscriptionRenewalServiceTests
             It.IsAny<string>(),
             It.IsAny<string>(),
             It.IsAny<CancellationToken>()), Times.Exactly(2));
-        _transition!.ExpectedStatus.Should().Be(SubscriptionStatus.Active);
+        // Amendment 2: the paid settlement left it PastDue; the renewal is what makes it Active.
+        _transition!.ExpectedStatus.Should().Be(SubscriptionStatus.PastDue);
+        _transition.NewStatus.Should().Be(SubscriptionStatus.Active);
         _transition.Event!.EventType.Should().Be(SubscriptionConstants.SubscriptionRenewed);
+    }
+
+    // ---- Spec 009 Amendment 2: a paid settlement does not decide a due period ------------------
+
+    private void SettlementPaysThenPeriod(bool periodPaid) =>
+        _gateway
+            .SetupSequence(gateway => gateway.ChargeAsync(
+                It.IsAny<SubscriptionChargeRequest>(),
+                It.IsAny<string>(),
+                It.IsAny<string>(),
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(SubscriptionOperationResult<string>.Success("pay-settle", "corr-1"))
+            .ReturnsAsync(periodPaid
+                ? SubscriptionOperationResult<string>.Success("pay-period", "corr-1")
+                : SubscriptionOperationResult<string>.Failure(
+                    PaymentFailureKind.ProviderRejected, "card_declined", "Declined.", "corr-1"));
+
+    [Fact]
+    public async Task Recovery_that_pays_the_settlement_but_not_the_period_stays_unpaid()
+    {
+        var subscription = NewSubscription(SubscriptionStatus.Unpaid);
+        subscription.DunningAttemptCount = 4;
+        subscription.OutstandingSettlement = Outstanding();
+        subscription.CurrentPeriodEndUtc = _time.GetUtcNow().UtcDateTime;
+        SettlementPaysThenPeriod(periodPaid: false);
+        var written = TransitionsAnswering();
+
+        await Service().RecoverAsync(subscription, CancellationToken.None);
+
+        written[0].ClearOutstandingSettlement.Should().BeTrue();
+        written[0].NewStatus.Should().Be(SubscriptionStatus.Unpaid);
+        written[0].DunningAttemptCount.Should().BeNull(
+            "the period's renewal key is built from the count, and a reset would replay an old decline");
+        written.Should().NotContain(transition => transition.NewStatus == SubscriptionStatus.Active ||
+            transition.NewStatus == SubscriptionStatus.PastDue);
+        written[^1].NewStatus.Should().Be(SubscriptionStatus.Unpaid);
+        written[^1].DunningAttemptCount.Should().Be(5);
+    }
+
+    [Fact]
+    public async Task Recovery_that_pays_the_settlement_and_the_period_becomes_active()
+    {
+        var subscription = NewSubscription(SubscriptionStatus.Unpaid);
+        subscription.DunningAttemptCount = 4;
+        subscription.OutstandingSettlement = Outstanding();
+        subscription.CurrentPeriodEndUtc = _time.GetUtcNow().UtcDateTime;
+        SettlementPaysThenPeriod(periodPaid: true);
+        var written = TransitionsAnswering();
+
+        await Service().RecoverAsync(subscription, CancellationToken.None);
+
+        written[0].NewStatus.Should().Be(SubscriptionStatus.Unpaid);
+        written[^1].ExpectedStatus.Should().Be(SubscriptionStatus.Unpaid);
+        written[^1].NewStatus.Should().Be(SubscriptionStatus.Active);
+    }
+
+    [Fact]
+    public async Task A_pastdue_retry_that_pays_the_settlement_but_not_the_period_takes_the_next_attempt()
+    {
+        var subscription = NewSubscription(SubscriptionStatus.PastDue);
+        subscription.DunningAttemptCount = 1;
+        subscription.OutstandingSettlement = Outstanding();
+        subscription.CurrentPeriodEndUtc = _time.GetUtcNow().UtcDateTime;
+        SettlementPaysThenPeriod(periodPaid: false);
+        var written = TransitionsAnswering();
+
+        await Service().RenewAsync(subscription, CancellationToken.None);
+
+        written[0].NewStatus.Should().Be(SubscriptionStatus.PastDue);
+        written[^1].ExpectedStatus.Should().Be(SubscriptionStatus.PastDue);
+        written[^1].NewStatus.Should().Be(SubscriptionStatus.PastDue);
+        written[^1].DunningAttemptCount.Should().Be(2);
     }
 
     // ---- Spec 009 Amendment 1: a failed overage charge goes to dunning --------------------------
