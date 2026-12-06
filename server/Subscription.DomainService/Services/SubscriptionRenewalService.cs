@@ -202,10 +202,37 @@ public sealed class SubscriptionRenewalService : ISubscriptionRenewalService
         // Spec 009: what is still owed for a change already applied comes first. A decline here
         // is this attempt's outcome; a success clears it and, if the period is not due yet, is
         // the whole of this renewal.
-        if (subscription.OutstandingSettlement is { } outstanding)
+        if (subscription.OutstandingSettlement is not null)
         {
-            if (!await RetryOutstandingSettlementAsync(subscription, outstanding, now, cancellationToken) ||
-                subscription.CurrentPeriodEndUtc > now)
+            // A paid retry that lost a race deducted what it paid (#882). This run still holds the
+            // charge lease, so it reads the subscription again and carries on: no sweep looks at
+            // an Unpaid one, so stopping here would leave a remainder or a due period uncharged.
+            for (var round = 1; subscription.OutstandingSettlement is { } outstanding; round++)
+            {
+                var retry = await RetryOutstandingSettlementAsync(
+                    subscription, outstanding, now, cancellationToken);
+
+                if (retry == SettlementRetry.Stopped)
+                {
+                    return;
+                }
+
+                if (retry == SettlementRetry.Deducted)
+                {
+                    if (round == 3 ||
+                        await _subscriptions.GetByIdAsync(
+                                subscription.TenantId, subscription.ItemId, cancellationToken)
+                            is not { Status: SubscriptionStatus.Active or SubscriptionStatus.PastDue or
+                                SubscriptionStatus.Unpaid } fresh)
+                    {
+                        return;
+                    }
+
+                    subscription = fresh;
+                }
+            }
+
+            if (subscription.CurrentPeriodEndUtc > now)
             {
                 return;
             }
@@ -1506,11 +1533,20 @@ public sealed class SubscriptionRenewalService : ISubscriptionRenewalService
         }
     }
 
-    /// <summary>
-    /// Charges an outstanding settlement again. True when it settled; false when this attempt
-    /// failed and the dunning outcome has been written.
-    /// </summary>
-    private async Task<bool> RetryOutstandingSettlementAsync(
+    private enum SettlementRetry
+    {
+        /// <summary>Paid and cleared; the in-memory copy matches what was written.</summary>
+        Settled,
+
+        /// <summary>Declined, no card, or nothing could be written: this run is over.</summary>
+        Stopped,
+
+        /// <summary>Paid, but lost a race and deducted what it paid: read the subscription again.</summary>
+        Deducted
+    }
+
+    /// <summary>Charges an outstanding settlement again.</summary>
+    private async Task<SettlementRetry> RetryOutstandingSettlementAsync(
         SubscriptionDetail subscription,
         OutstandingSettlement outstanding,
         DateTime now,
@@ -1524,7 +1560,7 @@ public sealed class SubscriptionRenewalService : ISubscriptionRenewalService
         {
             await MoveToUnpaidAsync(subscription, "no_payment_method", cancellationToken);
 
-            return false;
+            return SettlementRetry.Stopped;
         }
 
         outstanding.AttemptCount += 1;
@@ -1571,7 +1607,7 @@ public sealed class SubscriptionRenewalService : ISubscriptionRenewalService
                 subscription, outstanding.SettlementId, attemptNumber, now, cancellationToken, outstanding,
                 SettlementBasis.Of(outstanding));
 
-            return false;
+            return SettlementRetry.Stopped;
         }
 
         // Spec 009 Amendment 2: with the period also due, the period charge that follows decides the
@@ -1606,12 +1642,14 @@ public sealed class SubscriptionRenewalService : ISubscriptionRenewalService
         if (!applied)
         {
             if (outcome.Value is { Length: > 0 } paid &&
-                await DeductPaidSettlementAsync(subscription, outstanding, paid, cancellationToken))
+                await DeductPaidSettlementAsync(subscription, outstanding, paid, now, cancellationToken))
             {
                 await AfterSettlementPaidAsync(subscription, outstanding, paid, now, cancellationToken);
+
+                return SettlementRetry.Deducted;
             }
 
-            return false;
+            return SettlementRetry.Stopped;
         }
 
         // The in-memory copy must agree with what was just written, because a period that is also
@@ -1633,7 +1671,7 @@ public sealed class SubscriptionRenewalService : ISubscriptionRenewalService
             await AfterSettlementPaidAsync(subscription, outstanding, paymentDetailId, now, cancellationToken);
         }
 
-        return true;
+        return SettlementRetry.Settled;
     }
 
     private static bool IsEmpty(OutstandingSettlement settlement) =>
@@ -1672,13 +1710,15 @@ public sealed class SubscriptionRenewalService : ISubscriptionRenewalService
     /// <summary>
     /// A retry was paid, but another writer added to the settlement while its charge was in flight, so
     /// clearing it would drop that addition (#882). Subtracts exactly what was charged instead and
-    /// leaves the status and dunning count alone, so the next attempt collects only the addition.
+    /// leaves the status and dunning count alone, so the caller can read it again and collect only
+    /// the addition in the same run.
     /// </summary>
     /// <returns>True when the deduction was written.</returns>
     private async Task<bool> DeductPaidSettlementAsync(
         SubscriptionDetail subscription,
         OutstandingSettlement paid,
         string paymentDetailId,
+        DateTime now,
         CancellationToken cancellationToken)
     {
         for (var round = 1; round <= 3; round++)
@@ -1739,17 +1779,21 @@ public sealed class SubscriptionRenewalService : ISubscriptionRenewalService
                     return false;
                 }
 
+                // Same rule as a clean clear (Amendment 2): a due period decides the status.
+                var periodDue = stored.CurrentPeriodEndUtc <= now;
                 var cleared = await _subscriptions.TryTransitionAsync(
                     subscription.TenantId,
                     subscription.ItemId,
-                    new SubscriptionTransition(stored.Status, SubscriptionStatus.Active)
+                    new SubscriptionTransition(
+                        stored.Status,
+                        periodDue ? stored.Status : SubscriptionStatus.Active)
                     {
                         ClearOutstandingSettlement = true,
                         ExpectedOutstandingSettlementId = basis!.Value.SettlementId,
                         ExpectedOutstandingRevision = basis.Value.Revision,
-                        ClearPastDueSinceAt = true,
-                        DunningAttemptCount = 0,
-                        NextFeeBillingAtUtc = stored.CurrentPeriodEndUtc,
+                        ClearPastDueSinceAt = !periodDue,
+                        DunningAttemptCount = periodDue ? null : 0,
+                        NextFeeBillingAtUtc = periodDue ? null : stored.CurrentPeriodEndUtc,
                         LastRenewalPaymentDetailId = paymentDetailId,
                         Event = _events.CreateRenewalOutcome(
                             stored,

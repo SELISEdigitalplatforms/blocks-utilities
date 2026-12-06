@@ -2196,14 +2196,18 @@ public sealed class SubscriptionRenewalServiceTests
         stored.OutstandingSettlement = Outstanding(amountMinor: 2_160 + 3_000);
         stored.OutstandingSettlement.Revision = 2;
         stored.OutstandingSettlement.UsageInvoiceIds.AddRange(["inv-1", "inv-2"]);
-        _subscriptions
-            .Setup(repository => repository.GetByIdAsync(TenantId, "sub-1", It.IsAny<CancellationToken>()))
-            .ReturnsAsync(stored);
+        var remainder = NewSubscription(SubscriptionStatus.PastDue);
+        remainder.DunningAttemptCount = 2;
+        remainder.CurrentPeriodEndUtc = subscription.CurrentPeriodEndUtc;
+        remainder.OutstandingSettlement = Outstanding(amountMinor: 3_000);
+        remainder.OutstandingSettlement.UsageInvoiceIds.Add("inv-2");
+        remainder.OutstandingSettlement.Revision = 3;
+        ReadsThenAfterWrite(stored, remainder);
         var written = TransitionsAnswering(false, true);
 
         await Service(usageInvoices: usageInvoices.Object).RenewAsync(subscription, CancellationToken.None);
 
-        written.Should().HaveCount(2);
+        written.Should().HaveCount(4);
         var deduction = written[1];
         deduction.ExpectedStatus.Should().Be(SubscriptionStatus.PastDue);
         deduction.NewStatus.Should().Be(SubscriptionStatus.PastDue, "the added overage is still owed");
@@ -2214,9 +2218,17 @@ public sealed class SubscriptionRenewalServiceTests
         deduction.OutstandingSettlement.Revision.Should().Be(3);
         usageInvoices.Verify(repository => repository.TryMarkSettledAsync(
             TenantId, "inv-1", "pay-1", It.IsAny<CancellationToken>()), Times.Once);
+
+        // Amendment 2: the same run reads it again, charges the rest on the new revision's key,
+        // keeps PastDue while the period is due, then charges the period.
         _gateway.Verify(gateway => gateway.ChargeAsync(
-            It.IsAny<SubscriptionChargeRequest>(), It.IsAny<string>(), It.IsAny<string>(),
-            It.IsAny<CancellationToken>()), Times.Once, "the due period waits until the addition is paid");
+            It.Is<SubscriptionChargeRequest>(request => request.AmountMinor == 3_000),
+            SubscriptionConstants.OutstandingSettlementKeyFor("settle-1", 1, 3),
+            It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Once);
+        written[2].ClearOutstandingSettlement.Should().BeTrue();
+        written[2].NewStatus.Should().Be(SubscriptionStatus.PastDue, "the period is due and decides");
+        written[3].ExpectedStatus.Should().Be(SubscriptionStatus.PastDue);
+        written[3].NewStatus.Should().Be(SubscriptionStatus.Active);
     }
 
     [Fact]
@@ -2240,6 +2252,72 @@ public sealed class SubscriptionRenewalServiceTests
         written.Should().ContainSingle("only the refused clear; nothing may push the amount below zero");
     }
 
+    /// <summary>The deduction's read sees <paramref name="stored"/>; the re-read after it sees what it wrote.</summary>
+    private void ReadsThenAfterWrite(SubscriptionDetail stored, SubscriptionDetail afterWrite) =>
+        _subscriptions
+            .SetupSequence(repository => repository.GetByIdAsync(TenantId, "sub-1", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(stored)
+            .ReturnsAsync(afterWrite);
+
+    [Fact]
+    public async Task A_lost_race_with_nothing_left_and_the_period_due_keeps_unpaid_until_the_period_pays()
+    {
+        var subscription = NewSubscription(SubscriptionStatus.Unpaid);
+        subscription.DunningAttemptCount = 4;
+        subscription.OutstandingSettlement = Outstanding(amountMinor: 8_900);
+        subscription.OutstandingSettlement.Revision = 1;
+        subscription.CurrentPeriodEndUtc = _time.GetUtcNow().UtcDateTime;
+        var stored = NewSubscription(SubscriptionStatus.Unpaid);
+        stored.DunningAttemptCount = 5;
+        stored.CurrentPeriodEndUtc = subscription.CurrentPeriodEndUtc;
+        stored.OutstandingSettlement = Outstanding(amountMinor: 8_900);
+        stored.OutstandingSettlement.Revision = 2;
+        var cleared = NewSubscription(SubscriptionStatus.Unpaid);
+        cleared.DunningAttemptCount = 5;
+        cleared.CurrentPeriodEndUtc = subscription.CurrentPeriodEndUtc;
+        ReadsThenAfterWrite(stored, cleared);
+        SettlementPaysThenPeriod(periodPaid: false);
+        var written = TransitionsAnswering(false, true);
+
+        await Service().RecoverAsync(subscription, CancellationToken.None);
+
+        written[1].ClearOutstandingSettlement.Should().BeTrue();
+        written[1].NewStatus.Should().Be(SubscriptionStatus.Unpaid);
+        written[1].DunningAttemptCount.Should().BeNull();
+        written.Should().NotContain(transition => transition.NewStatus == SubscriptionStatus.Active ||
+            transition.NewStatus == SubscriptionStatus.PastDue);
+        _gateway.Verify(gateway => gateway.ChargeAsync(
+            It.IsAny<SubscriptionChargeRequest>(), It.IsAny<string>(), It.IsAny<string>(),
+            It.IsAny<CancellationToken>()), Times.Exactly(2), "the period is charged in the same run");
+        written[^1].NewStatus.Should().Be(SubscriptionStatus.Unpaid);
+        written[^1].DunningAttemptCount.Should().Be(6);
+    }
+
+    [Fact]
+    public async Task A_lost_race_stops_when_the_subscription_was_cancelled_meanwhile()
+    {
+        var subscription = NewSubscription(SubscriptionStatus.PastDue);
+        subscription.DunningAttemptCount = 1;
+        subscription.OutstandingSettlement = Outstanding(amountMinor: 2_160);
+        subscription.OutstandingSettlement.Revision = 1;
+        subscription.CurrentPeriodEndUtc = _time.GetUtcNow().UtcDateTime;
+        var stored = NewSubscription(SubscriptionStatus.PastDue);
+        stored.OutstandingSettlement = Outstanding(amountMinor: 5_160);
+        stored.OutstandingSettlement.Revision = 2;
+        var cancelled = NewSubscription(SubscriptionStatus.Canceled);
+        cancelled.OutstandingSettlement = Outstanding(amountMinor: 3_000);
+        cancelled.OutstandingSettlement.Revision = 3;
+        ReadsThenAfterWrite(stored, cancelled);
+        var written = TransitionsAnswering(false, true);
+
+        await Service().RenewAsync(subscription, CancellationToken.None);
+
+        written.Should().HaveCount(2, "a failed clear and the deduction, nothing after");
+        _gateway.Verify(gateway => gateway.ChargeAsync(
+            It.IsAny<SubscriptionChargeRequest>(), It.IsAny<string>(), It.IsAny<string>(),
+            It.IsAny<CancellationToken>()), Times.Once);
+    }
+
     [Fact]
     public async Task A_paid_retry_clears_when_only_the_attempt_count_moved_meanwhile()
     {
@@ -2249,11 +2327,12 @@ public sealed class SubscriptionRenewalServiceTests
         subscription.OutstandingSettlement.Revision = 1;
         subscription.CurrentPeriodEndUtc = _time.GetUtcNow().UtcDateTime.AddDays(10);
         var stored = NewSubscription(SubscriptionStatus.PastDue);
+        stored.CurrentPeriodEndUtc = subscription.CurrentPeriodEndUtc;
         stored.OutstandingSettlement = Outstanding(amountMinor: 8_900);
         stored.OutstandingSettlement.Revision = 2;
-        _subscriptions
-            .Setup(repository => repository.GetByIdAsync(TenantId, "sub-1", It.IsAny<CancellationToken>()))
-            .ReturnsAsync(stored);
+        var cleared = NewSubscription(SubscriptionStatus.Active);
+        cleared.CurrentPeriodEndUtc = subscription.CurrentPeriodEndUtc;
+        ReadsThenAfterWrite(stored, cleared);
         var written = TransitionsAnswering(false, true);
 
         await Service().RenewAsync(subscription, CancellationToken.None);
@@ -2298,17 +2377,25 @@ public sealed class SubscriptionRenewalServiceTests
         stored.OutstandingSettlement.Revision = 2;
         stored.OutstandingSettlement.NetAmountMinor = 500;
         stored.OutstandingSettlement.UsageInvoiceIds.Add("inv-2");
-        _subscriptions
-            .Setup(repository => repository.GetByIdAsync(TenantId, "sub-1", It.IsAny<CancellationToken>()))
-            .ReturnsAsync(stored);
+        var remainder = NewSubscription(SubscriptionStatus.PastDue);
+        remainder.DunningAttemptCount = 1;
+        remainder.CurrentPeriodEndUtc = subscription.CurrentPeriodEndUtc;
+        remainder.OutstandingSettlement = Outstanding(amountMinor: 0);
+        remainder.OutstandingSettlement.NetAmountMinor = 500;
+        remainder.OutstandingSettlement.UsageInvoiceIds.Add("inv-2");
+        remainder.OutstandingSettlement.Revision = 3;
+        ReadsThenAfterWrite(stored, remainder);
         var written = TransitionsAnswering(false, true);
 
         await Service().RenewAsync(subscription, CancellationToken.None);
 
-        written.Should().HaveCount(2);
+        written.Should().HaveCount(3);
         written[1].ClearOutstandingSettlement.Should().BeFalse();
         written[1].NewStatus.Should().Be(SubscriptionStatus.PastDue);
         written[1].OutstandingSettlement!.UsageInvoiceIds.Should().Equal("inv-2");
+        // The same run reads it again and collects the rest (Amendment 2).
+        written[2].ClearOutstandingSettlement.Should().BeTrue();
+        written[2].ExpectedOutstandingRevision.Should().Be(3);
     }
 
     [Fact]
