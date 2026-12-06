@@ -59,7 +59,7 @@ Written by the watch handler when a renewal, plan-change or seat charge fails, i
 - If the period fee also comes due while a settlement is outstanding, the retry charges the settlement first and, only once that settles, the ordinary renewal runs in the same pass and charges the period. Two charges, two payment records, two invoices: simpler than merging and each has its own watch.
 - The outstanding amount survives Unpaid. A card added later recovers through the existing `RecoverAsync` → `RenewAsync`, which collects it before the overdue period.
 - Usage overage: ~~the watch handler calls the existing `FailAttemptAsync` on the usage invoice (clears `PaymentDetailId`, schedules `UsageInvoiceCharge`), nothing else. After `UsageRatingMaxAttempts` the invoice is abandoned as today.~~ **Superseded by Amendment 1:** handled like the other kinds.
-- Trialing, cancelled or already-Unpaid subscriptions: record the failure event, no transition (mirrors `ApplyFailureAsync`'s Unpaid branch).
+- ~~Trialing, cancelled or already-Unpaid subscriptions: record the failure event, no transition (mirrors `ApplyFailureAsync`'s Unpaid branch).~~ **Changed by Amendment 1:** an already-Unpaid subscription takes the amount into its settlement and stays `Unpaid`. Trialing and cancelled subscriptions are unchanged: the failure is logged, no transition.
 
 ### 3. Cancel via API (#807)
 
@@ -149,6 +149,8 @@ Example, monthly usage period ending 31 January, default options: on 1 February 
 - `Trialing`: no settlement. A paid settlement moves the subscription to `Active`, which would end the trial early, so the invoice stays `Pending` and is charged again every `DunningRetryIntervalHours` until the trial has converted; from then on the rules above apply.
 - Cancelled, incomplete, or gone: nothing to collect against; the usage invoice is marked `Abandoned` and `UsageRatingFailed` is emitted.
 
+**Late failures on an Unpaid subscription, every kind (Fahad, 2026-12-06).** §2 used to ignore a late failure when the subscription was already `Unpaid`, the same as a cancelled one. But an Unpaid subscription can still recover, and recovery is when the money can be collected. The watch keeps checking a payment for up to 14 days, so a seat or upgrade hold can expire after dunning has already run out. Under the old rule the customer recovers by paying only the overdue period and keeps what the expired charge paid for. Now the late failure is handled like the overage rule above, for renewal, plan-change, seat and usage charges alike: the amount is added to the settlement (or opens one), the status stays `Unpaid`, and `RecoverAsync` collects it before the overdue period. Same compare-and-set and revision guard as every other settlement write. Trialing and cancelled subscriptions are unchanged.
+
 **A handover that does not stick.** Every settlement write is compare-and-set on status. If it loses a race, the invoice stays `Pending` and is charged again after `DunningRetryIntervalHours`, on a fresh idempotency key.
 
 **A worker that dies mid-handover.** The settlement is written before the invoice is marked `Outstanding`. If the worker dies in between, the next charge attempt finds the invoice id already in the settlement, marks it `Outstanding`, and does not charge it.
@@ -182,6 +184,8 @@ Example, monthly usage period ending 31 January, default options: on 1 February 
 - Overage fails while a plan-change settlement is already open: one settlement, both amounts, both invoice ids.
 - The same overage charge work runs twice: the amount is added once.
 - Late failure through the watch: same result as a failed plan change; the invoice stays `Charged`.
+- Late failure on an `Unpaid` subscription: the amount is added to the settlement, the status stays `Unpaid`. Recovery then collects it.
+- Late failure on a cancelled or trialing subscription: nothing written.
 - Trial: invoice stays pending and is retried; no settlement.
 - Lost race: invoice rescheduled, not marked outstanding.
 - Worker died after writing the settlement: no second charge.
