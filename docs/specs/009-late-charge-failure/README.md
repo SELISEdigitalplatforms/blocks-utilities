@@ -194,3 +194,55 @@ Example, monthly usage period ending 31 January, default options: on 1 February 
 ### Open questions
 
 - ~~**One settlement with mixed kinds.**~~ Resolved (Fahad, 2026-12-06): a usage document for the overage part only is fine; no combined document. Original question: if an overage and a plan-change amount are in the same settlement, the successful retry is one payment. The overage gets its usage document as above, but nothing issues a new document for the plan-change part, because its invoice was already issued when the change applied (and is credited under §4 only if it is never collected).
+
+## Amendment 2: recovery order and one charge at a time
+
+Decided by Fahad, 2026-12-06. Found while checking Amendment 1. Both problems existed before it, but Amendment 1 makes them happen more often.
+
+### 1. A paid settlement must not restore access while the period is still unpaid
+
+**Problem.** A retry, or a recovery after a card is added, charges the settlement first. When that is paid, the subscription moves straight to `Active` with a dunning count of 0. If the period fee is also due, the same run then charges it. If that charge declines, the subscription goes `Active` → `PastDue`, which grants access. So an `Unpaid` customer who paid only the settlement gets access back for a whole new dunning cycle. Resetting the count causes a second problem. The period's charge key is `RenewalKeyFor(subscription, period, attempt)`, so a reset count can reuse the key of an earlier declined attempt for the same period. The gateway then replays that decline instead of trying the card.
+
+**Rule.** When the settlement is paid **and the period fee is also due** (`CurrentPeriodEndUtc` is past), the settlement is cleared but the **status and dunning count stay as they are**. The period charge that follows in the same run decides the outcome:
+
+- Paid → `Active`, count 0, as an ordinary renewal.
+- Declined → the existing failure path from the current status: `Unpaid` stays `Unpaid`; `PastDue` takes its next dunning attempt and goes `Unpaid` when attempts run out.
+
+When the period fee is not due yet (for example, an overage settlement opened mid-period), a paid settlement still moves the subscription to `Active` with count 0, as today.
+
+**Not changed:** the lost-race path (#882) that clears a settlement after deducting the amount paid still moves to `Active`. It doesn't charge the period in the same run, and the sweep renews the due period straight away. Making it keep the status would leave an `Unpaid` subscription that no sweep ever picks up.
+
+### 2. One charge at a time per subscription
+
+**Problem.** The sweep, the renewal work item and recovery (a card added) can all run `RenewAsync` on the same subscription at once. If they read the same state they build the same idempotency key, and the gateway charges once. But if the settlement changed between their reads (a new failure moved its revision), the keys differ and **both charges go through**. The #882 guards keep the stored data correct, but the customer has still paid twice.
+
+**Rule: a charge lease on the subscription.**
+
+- Before charging, `RenewAsync` claims the subscription: one conditional write sets `ChargeLeaseId` (new per run) and `ChargeLeaseUntilUtc` (now + 5 minutes). The write applies only when there is no lease or the old one has expired. It returns the subscription as stored now, and the run works from that copy, not from the one its caller read.
+- The lease is released in a `finally` block, conditional on its own `ChargeLeaseId`, so a run never releases another run's lease.
+- A crashed run's lease expires on its own after 5 minutes. That is well above the gateway's request timeout, so a live charge can't outlast its lease.
+- `RecoverAsync` goes through `RenewAsync`, so it takes the lease too.
+
+**When the lease is held by another run**, nothing is charged:
+
+| Caller | Then |
+|---|---|
+| Renewal sweep | Skips the subscription. It is still due, so the next pass picks it up. |
+| Renewal work item | Returns `Retry`, so the scheduler runs it again later. |
+| Recovery after a card is added | The card-setup link is left pending (not settled), so the activation sweep runs recovery again. Without this, nothing would ever retry: no sweep looks at an `Unpaid` subscription on its own. |
+| Simulation harness | Ignores it. |
+
+`RenewAsync` and `RecoverAsync` return whether they ran (`false` only when the lease was held by another run).
+
+**Safety net not added.** Automatically refunding a duplicate charge after the fact was considered and left out. With the lease in place it should never be needed, and the existing "paid but can't deduct" error log stays as the alarm.
+
+### Tests
+
+- Unpaid recovery: settlement paid, period due and declined → stays `Unpaid`, count not reset, settlement cleared.
+- Unpaid recovery: settlement paid, period due and paid → `Active`.
+- PastDue retry: settlement paid, period due and declined → `PastDue` with the next attempt number, or `Unpaid` when attempts run out.
+- Settlement paid, period not due → `Active`, count 0 (unchanged).
+- Lease held → no charge; the sweep skips, the work item retries, recovery leaves the link pending.
+- Lease taken → the run uses the subscription as returned by the lease write.
+- Lease released after a charge, and after an exception.
+- Repository: a second claim fails while a lease is live, succeeds once it has expired; release by another lease id does nothing.
