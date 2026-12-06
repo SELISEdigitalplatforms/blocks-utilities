@@ -276,6 +276,15 @@ public sealed class SubscriptionDetail
     /// </summary>
     public OutstandingSettlement? OutstandingSettlement { get; set; }
 
+    /// <summary>
+    /// The run currently allowed to charge this subscription, so two runs never charge it at once.
+    /// See spec 009 Amendment 2 and <see cref="Repositories.ISubscriptionChargeLease"/>.
+    /// </summary>
+    public string? ChargeLeaseId { get; set; }
+
+    /// <summary>When <see cref="ChargeLeaseId"/> lapses if its run never released it.</summary>
+    public DateTime? ChargeLeaseUntilUtc { get; set; }
+
     public DateTime? ActivatedAtUtc { get; set; }
 
     /// <summary>Whether cancellation has been requested but not yet taken effect.</summary>

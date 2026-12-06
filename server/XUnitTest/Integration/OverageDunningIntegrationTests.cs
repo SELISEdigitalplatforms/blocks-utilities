@@ -76,6 +76,78 @@ public sealed class OverageDunningIntegrationTests
             .Should().BeTrue(because: "an old settlement has no revision field at all");
     }
 
+    // ---- Spec 009 Amendment 2: the charge lease -------------------------------------------------
+
+    /// <summary>Stored, then read back, so the lease compares against what the database holds.</summary>
+    private async Task<SubscriptionDetail> StoredSubscription(string tenantId)
+    {
+        var subscription = NewSubscription(tenantId);
+        subscription.CurrentPeriodEndUtc = new DateTime(2026, 12, 1, 0, 0, 0, DateTimeKind.Utc);
+        subscription.DunningAttemptCount = 1;
+        subscription.OutstandingSettlement = new OutstandingSettlement { SettlementId = "settle-1", Revision = 3 };
+        await _subscriptions.TryCreateAsync(subscription, CancellationToken.None);
+
+        return (await _subscriptions.GetByIdAsync(tenantId, subscription.ItemId, CancellationToken.None))!;
+    }
+
+    [Fact]
+    public async Task Only_one_run_holds_the_charge_lease_until_it_expires()
+    {
+        var leases = new SubscriptionChargeLease(_fixture.DbContextProvider);
+        var subscription = await StoredSubscription(MongoIntegrationFixture.NewTenantId());
+        var now = DateTime.UtcNow;
+
+        (await leases.TryAcquireAsync(subscription, "run-a", now.AddMinutes(5), now, CancellationToken.None))
+            .Should().BeTrue();
+        (await leases.TryAcquireAsync(subscription, "run-b", now.AddMinutes(5), now, CancellationToken.None))
+            .Should().BeFalse(because: "run-a still holds it");
+        (await leases.TryAcquireAsync(
+                subscription, "run-b", now.AddMinutes(15), now.AddMinutes(6), CancellationToken.None))
+            .Should().BeTrue(because: "run-a's lease expired, as it would if run-a had crashed");
+    }
+
+    [Fact]
+    public async Task A_run_releases_only_its_own_charge_lease()
+    {
+        var leases = new SubscriptionChargeLease(_fixture.DbContextProvider);
+        var subscription = await StoredSubscription(MongoIntegrationFixture.NewTenantId());
+        var now = DateTime.UtcNow;
+        await leases.TryAcquireAsync(subscription, "run-a", now.AddMinutes(5), now, CancellationToken.None);
+
+        await leases.ReleaseAsync(subscription.TenantId, subscription.ItemId, "run-old", CancellationToken.None);
+        (await leases.TryAcquireAsync(subscription, "run-b", now.AddMinutes(5), now, CancellationToken.None))
+            .Should().BeFalse(because: "a stale run's release must not free run-a's lease");
+
+        await leases.ReleaseAsync(subscription.TenantId, subscription.ItemId, "run-a", CancellationToken.None);
+        (await leases.TryAcquireAsync(subscription, "run-b", now.AddMinutes(5), now, CancellationToken.None))
+            .Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task The_charge_lease_is_refused_when_the_subscription_moved_since_it_was_read()
+    {
+        var leases = new SubscriptionChargeLease(_fixture.DbContextProvider);
+        var subscription = await StoredSubscription(MongoIntegrationFixture.NewTenantId());
+        var now = DateTime.UtcNow;
+
+        // Another run adds to the settlement, which moves its revision.
+        (await Write(subscription.TenantId, subscription.ItemId,
+                new SubscriptionTransition(SubscriptionStatus.PastDue, SubscriptionStatus.PastDue)
+                {
+                    OutstandingSettlement = new OutstandingSettlement { SettlementId = "settle-1", Revision = 4 },
+                    ExpectedOutstandingSettlementId = "settle-1",
+                    ExpectedOutstandingRevision = 3
+                }))
+            .Should().BeTrue();
+
+        (await leases.TryAcquireAsync(subscription, "run-a", now.AddMinutes(5), now, CancellationToken.None))
+            .Should().BeFalse(because: "a charge built from revision 3 would use a different key than one from 4");
+
+        var fresh = await _subscriptions.GetByIdAsync(subscription.TenantId, subscription.ItemId, CancellationToken.None);
+        (await leases.TryAcquireAsync(fresh!, "run-a", now.AddMinutes(5), now, CancellationToken.None))
+            .Should().BeTrue();
+    }
+
     private Task<bool> Write(string tenantId, string subscriptionId, SubscriptionTransition transition) =>
         _subscriptions.TryTransitionAsync(tenantId, subscriptionId, transition, CancellationToken.None);
 

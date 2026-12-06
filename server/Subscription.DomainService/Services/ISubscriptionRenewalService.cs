@@ -6,7 +6,12 @@ namespace Subscription.DomainService.Services;
 /// <summary>Charges one subscription's renewal, or its next dunning retry.</summary>
 public interface ISubscriptionRenewalService
 {
-    Task RenewAsync(SubscriptionDetail subscription, CancellationToken cancellationToken);
+    /// <returns>
+    /// False only when another run holds the subscription's charge lease or changed it since it was
+    /// read (spec 009 Amendment 2): nothing was charged, and the caller should try again later
+    /// from a fresh read.
+    /// </returns>
+    Task<bool> RenewAsync(SubscriptionDetail subscription, CancellationToken cancellationToken);
 
     /// <summary>
     /// Charges the overdue first period of a trial that went Unpaid for want of a card, now that
@@ -19,7 +24,8 @@ public interface ISubscriptionRenewalService
     /// compare-and-set a renewal uses; on decline it stays exactly where it was rather than
     /// entering the dunning schedule, which is a live status.
     /// </remarks>
-    Task RecoverAsync(SubscriptionDetail subscription, CancellationToken cancellationToken);
+    /// <returns>As <see cref="RenewAsync"/>: false means try again later.</returns>
+    Task<bool> RecoverAsync(SubscriptionDetail subscription, CancellationToken cancellationToken);
 
     /// <summary>
     /// Records that an applied charge's payment failed after acceptance (spec 009): the amount

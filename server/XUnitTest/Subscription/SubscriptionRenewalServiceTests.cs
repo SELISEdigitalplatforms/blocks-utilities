@@ -411,7 +411,8 @@ public sealed class SubscriptionRenewalServiceTests
         ISubscriptionDiscountRepository? discounts = null,
         ICurrencyMinorUnitResolver? minorUnits = null,
         ISubscriptionUsageInvoiceRepository? usageInvoices = null,
-        ISubscriptionFinancialDocumentAnnouncer? documents = null) => new(
+        ISubscriptionFinancialDocumentAnnouncer? documents = null,
+        ISubscriptionChargeLease? chargeLeases = null) => new(
         _subscriptions.Object,
         _billingAccounts.Object,
         _gateway.Object,
@@ -427,7 +428,8 @@ public sealed class SubscriptionRenewalServiceTests
         allowances: withUsage ? new MeterAllowanceResolver(_usage.Object) : null,
         discounts: discounts,
         minorUnits: minorUnits,
-        usageInvoices: usageInvoices);
+        usageInvoices: usageInvoices,
+        chargeLeases: chargeLeases);
 
     // ---- Re-snapshotting a converted trial's allowance ----------------------------------------
 
@@ -1746,6 +1748,79 @@ public sealed class SubscriptionRenewalServiceTests
         _transition!.ExpectedStatus.Should().Be(SubscriptionStatus.PastDue);
         _transition.NewStatus.Should().Be(SubscriptionStatus.Active);
         _transition.Event!.EventType.Should().Be(SubscriptionConstants.SubscriptionRenewed);
+    }
+
+    // ---- Spec 009 Amendment 2: one charge at a time ---------------------------------------------
+
+    private static Mock<ISubscriptionChargeLease> Lease(bool granted)
+    {
+        var lease = new Mock<ISubscriptionChargeLease>();
+        lease
+            .Setup(leases => leases.TryAcquireAsync(
+                It.IsAny<SubscriptionDetail>(), It.IsAny<string>(), It.IsAny<DateTime>(),
+                It.IsAny<DateTime>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(granted);
+
+        return lease;
+    }
+
+    [Fact]
+    public async Task A_held_charge_lease_charges_nothing_and_says_so()
+    {
+        var lease = Lease(granted: false);
+        var subscription = NewSubscription(SubscriptionStatus.PastDue);
+        subscription.OutstandingSettlement = Outstanding();
+
+        var ran = await Service(chargeLeases: lease.Object).RenewAsync(subscription, CancellationToken.None);
+
+        ran.Should().BeFalse();
+        _gateway.VerifyNoOtherCalls();
+        _transition.Should().BeNull();
+        lease.Verify(leases => leases.ReleaseAsync(
+            It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()),
+            Times.Never, "a lease it never took is not its to release");
+    }
+
+    [Fact]
+    public async Task A_granted_charge_lease_is_taken_for_a_while_and_released_after_the_charge()
+    {
+        var lease = Lease(granted: true);
+        var subscription = NewSubscription(SubscriptionStatus.PastDue);
+        subscription.OutstandingSettlement = Outstanding();
+        var now = _time.GetUtcNow().UtcDateTime;
+
+        var ran = await Service(chargeLeases: lease.Object).RenewAsync(subscription, CancellationToken.None);
+
+        ran.Should().BeTrue();
+        _charge.Should().NotBeNull();
+        lease.Verify(leases => leases.TryAcquireAsync(
+            subscription, It.IsAny<string>(), now.AddMinutes(5), now, It.IsAny<CancellationToken>()));
+        lease.Verify(leases => leases.ReleaseAsync(
+            TenantId, "sub-1", It.IsAny<string>(), CancellationToken.None), Times.Once);
+    }
+
+    [Fact]
+    public async Task The_charge_lease_is_released_even_when_the_run_throws()
+    {
+        var lease = Lease(granted: true);
+        string? taken = null;
+        lease
+            .Setup(leases => leases.TryAcquireAsync(
+                It.IsAny<SubscriptionDetail>(), It.IsAny<string>(), It.IsAny<DateTime>(),
+                It.IsAny<DateTime>(), It.IsAny<CancellationToken>()))
+            .Callback<SubscriptionDetail, string, DateTime, DateTime, CancellationToken>(
+                (_, leaseId, _, _, _) => taken = leaseId)
+            .ReturnsAsync(true);
+        _billingAccounts
+            .Setup(repository => repository.GetAsync(TenantId, "acct-1", It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new TimeoutException("database"));
+        var subscription = NewSubscription(SubscriptionStatus.PastDue);
+        subscription.OutstandingSettlement = Outstanding();
+
+        var act = () => Service(chargeLeases: lease.Object).RenewAsync(subscription, CancellationToken.None);
+
+        await act.Should().ThrowAsync<TimeoutException>();
+        lease.Verify(leases => leases.ReleaseAsync(TenantId, "sub-1", taken!, CancellationToken.None), Times.Once);
     }
 
     // ---- Spec 009 Amendment 2: a paid settlement does not decide a due period ------------------

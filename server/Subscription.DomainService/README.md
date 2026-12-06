@@ -1528,6 +1528,14 @@ renewal's dunning retry already follows.
 > its own again; when the settlement is paid it becomes `Charged` with that payment and gets its own
 > usage document from its own figures. A trialing subscription keeps the invoice pending and
 > retries it until the trial converts; one that is no longer live abandons it.
+>
+> **Paying the settlement and the period** (spec 009 Amendment 2). When the period fee is also due,
+> a paid settlement keeps the status and dunning count; the period charge that follows decides, so
+> an `Unpaid` recovery that pays only the settlement stays `Unpaid`. Every `RenewAsync` run first
+> takes the subscription's charge lease (`ISubscriptionChargeLease`, 5 minutes, granted only while
+> the subscription is unchanged since it was read), so two runs never charge it at once. A run that
+> cannot take it charges nothing and returns false: the sweep skips, the work item retries, and a
+> card-setup recovery leaves its link pending.
 
 `SubscriptionUsageInvoice` is created *before* the charge is attempted, the same discipline
 `SubscriptionPaymentLink` uses for the initial charge, so a crash mid-attempt is recoverable by

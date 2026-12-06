@@ -61,9 +61,11 @@ public sealed class SubscriptionRenewalService : ISubscriptionRenewalService
         IMeterAllowanceResolver? allowances = null,
         ISubscriptionDiscountRepository? discounts = null,
         ICurrencyMinorUnitResolver? minorUnits = null,
-        ISubscriptionUsageInvoiceRepository? usageInvoices = null)
+        ISubscriptionUsageInvoiceRepository? usageInvoices = null,
+        ISubscriptionChargeLease? chargeLeases = null)
     {
         _usageInvoices = usageInvoices;
+        _chargeLeases = chargeLeases;
         _usage = usage;
         _allowances = allowances;
         _scheduler = scheduler;
@@ -84,6 +86,15 @@ public sealed class SubscriptionRenewalService : ISubscriptionRenewalService
     /// <summary>Only a paid settlement that carries overage needs it, to mark and document those invoices.</summary>
     private readonly ISubscriptionUsageInvoiceRepository? _usageInvoices;
 
+    /// <summary>
+    /// One charge at a time per subscription (spec 009 Amendment 2). Optional so unit tests that
+    /// mock the repository need not stub it; production registers it.
+    /// </summary>
+    private readonly ISubscriptionChargeLease? _chargeLeases;
+
+    /// <summary>Far above the gateway's request timeout, so a live charge never outlasts its lease.</summary>
+    private static readonly TimeSpan ChargeLeaseDuration = TimeSpan.FromMinutes(5);
+
     /// <summary>Only a late charge failure needs it, to read the failed payment's amount back in minor units.</summary>
     private readonly ICurrencyMinorUnitResolver? _minorUnits;
 
@@ -101,7 +112,7 @@ public sealed class SubscriptionRenewalService : ISubscriptionRenewalService
     private readonly IMeterAllowanceResolver? _allowances;
 
     /// <inheritdoc />
-    public Task RecoverAsync(SubscriptionDetail subscription, CancellationToken cancellationToken)
+    public Task<bool> RecoverAsync(SubscriptionDetail subscription, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(subscription);
 
@@ -118,7 +129,8 @@ public sealed class SubscriptionRenewalService : ISubscriptionRenewalService
                 PaymentLogValue.Id(subscription.ItemId),
                 PaymentLogValue.Label(subscription.Status.ToString()));
 
-            return Task.CompletedTask;
+            // Refused, not busy: trying again would be refused the same way.
+            return Task.FromResult(true);
         }
 
         // Everything after this point is the same charge, the same idempotency key derivation, and
@@ -130,11 +142,52 @@ public sealed class SubscriptionRenewalService : ISubscriptionRenewalService
         return RenewAsync(subscription, cancellationToken);
     }
 
-    public async Task RenewAsync(
+    public async Task<bool> RenewAsync(
         SubscriptionDetail subscription,
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(subscription);
+
+        if (_chargeLeases is null)
+        {
+            await RenewLeasedAsync(subscription, cancellationToken);
+
+            return true;
+        }
+
+        var leaseId = Guid.NewGuid().ToString("N");
+        var now = _time.GetUtcNow().UtcDateTime;
+
+        if (!await _chargeLeases.TryAcquireAsync(
+                subscription, leaseId, now + ChargeLeaseDuration, now, cancellationToken))
+        {
+            _logger.LogInformation(
+                "Renewal skipped: another run holds the charge lease or changed the subscription " +
+                "TenantId={TenantId} SubscriptionId={SubscriptionId}",
+                PaymentLogValue.Id(subscription.TenantId),
+                PaymentLogValue.Id(subscription.ItemId));
+
+            return false;
+        }
+
+        try
+        {
+            await RenewLeasedAsync(subscription, cancellationToken);
+        }
+        finally
+        {
+            // Not the caller's token: a cancelled run must still hand the subscription back.
+            await _chargeLeases.ReleaseAsync(
+                subscription.TenantId, subscription.ItemId, leaseId, CancellationToken.None);
+        }
+
+        return true;
+    }
+
+    private async Task RenewLeasedAsync(
+        SubscriptionDetail subscription,
+        CancellationToken cancellationToken)
+    {
 
         using var logScope = _logger.BeginScope(new Dictionary<string, object?>
         {

@@ -669,9 +669,12 @@ public sealed class SubscriptionActivationProcessor : ISubscriptionActivationPro
             // whether or not the charge that follows is accepted.
             if (IsCardSetup(link) &&
                 subscription.Status == SubscriptionStatus.Unpaid &&
-                _renewals is not null)
+                _renewals is not null &&
+                !await _renewals.RecoverAsync(subscription, cancellationToken))
             {
-                await _renewals.RecoverAsync(subscription, cancellationToken);
+                // Another run is charging it (spec 009 Amendment 2). Left pending so the sweep
+                // runs recovery again: nothing else ever retries an Unpaid subscription.
+                return ChargeLeaseHeld;
             }
 
             // Already carried across by an earlier pass. Settle the link so it stops coming back.
@@ -835,6 +838,9 @@ public sealed class SubscriptionActivationProcessor : ISubscriptionActivationPro
 
     /// <summary>Another pass settled or abandoned the link first; this one had nothing left to do.</summary>
     private const string LinkNotPending = "link_not_pending";
+
+    /// <summary>Recovery was not run because another run is charging the subscription.</summary>
+    private const string ChargeLeaseHeld = "charge_lease_held";
 
     private async Task<string?> SettleAsync(
         SubscriptionPaymentLink link,
