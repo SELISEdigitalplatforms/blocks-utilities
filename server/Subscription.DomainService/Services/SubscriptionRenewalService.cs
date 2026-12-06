@@ -1246,9 +1246,12 @@ public sealed class SubscriptionRenewalService : ISubscriptionRenewalService
         PaymentDetail payment,
         CancellationToken cancellationToken)
     {
-        if (subscription.Status is not (SubscriptionStatus.Active or SubscriptionStatus.PastDue))
+        // Unpaid too: it can still recover, and RecoverAsync collects the settlement first. It stays
+        // Unpaid (ApplyFailureAsync's Unpaid branch), so this restores no access.
+        if (subscription.Status is not (SubscriptionStatus.Active or SubscriptionStatus.PastDue or
+            SubscriptionStatus.Unpaid))
         {
-            // Cancelled, unpaid or never live: nothing to collect against, so only the log says so.
+            // Cancelled or never live: nothing to collect against, so only the log says so.
             _logger.LogWarning(
                 "A late charge failure was ignored because the subscription is not live " +
                 "SubscriptionId={SubscriptionId} Status={Status} PaymentId={PaymentId}",

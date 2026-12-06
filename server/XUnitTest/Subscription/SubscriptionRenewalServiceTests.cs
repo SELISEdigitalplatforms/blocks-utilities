@@ -1617,6 +1617,54 @@ public sealed class SubscriptionRenewalServiceTests
         _transition.DunningAttemptCount.Should().Be(2);
     }
 
+    /// <summary>
+    /// A hold can expire after dunning ran out. The amount waits in the settlement so recovery
+    /// collects it, and the subscription stays Unpaid so no access comes back.
+    /// </summary>
+    [Fact]
+    public async Task A_late_failure_on_an_unpaid_subscription_is_kept_for_recovery()
+    {
+        var subscription = NewSubscription(SubscriptionStatus.Unpaid);
+        subscription.DunningAttemptCount = 4;
+        subscription.OutstandingSettlement = Outstanding(5_000);
+        subscription.OutstandingSettlement.FailedPaymentDetailId = "pay-8";
+
+        await Service(minorUnits: MinorUnits().Object)
+            .RecordLateChargeFailureAsync(subscription, FailedPayment(), CancellationToken.None);
+
+        _transition!.ExpectedStatus.Should().Be(SubscriptionStatus.Unpaid);
+        _transition.NewStatus.Should().Be(SubscriptionStatus.Unpaid);
+        _transition.OutstandingSettlement!.SettlementId.Should().Be("settle-1");
+        _transition.OutstandingSettlement.AmountMinor.Should().Be(13_900);
+        _transition.OutstandingSettlement.FailedPaymentDetailId.Should().Be("pay-9");
+        _gateway.VerifyNoOtherCalls();
+    }
+
+    [Fact]
+    public async Task A_late_failure_on_an_unpaid_subscription_opens_a_settlement_when_none_is_open()
+    {
+        var subscription = NewSubscription(SubscriptionStatus.Unpaid);
+
+        await Service(minorUnits: MinorUnits().Object)
+            .RecordLateChargeFailureAsync(subscription, FailedPayment(), CancellationToken.None);
+
+        _transition!.NewStatus.Should().Be(SubscriptionStatus.Unpaid);
+        _transition.RequireNoOutstandingSettlement.Should().BeTrue();
+        _transition.OutstandingSettlement!.AmountMinor.Should().Be(8_900);
+    }
+
+    [Theory]
+    [InlineData(SubscriptionStatus.Canceled)]
+    [InlineData(SubscriptionStatus.Trialing)]
+    public async Task A_late_failure_is_not_recorded_when_there_is_nothing_to_collect_against(
+        SubscriptionStatus status)
+    {
+        await Service(minorUnits: MinorUnits().Object)
+            .RecordLateChargeFailureAsync(NewSubscription(status), FailedPayment(), CancellationToken.None);
+
+        _transition.Should().BeNull();
+    }
+
     [Fact]
     public async Task A_dunning_retry_charges_what_is_outstanding_instead_of_the_period()
     {
