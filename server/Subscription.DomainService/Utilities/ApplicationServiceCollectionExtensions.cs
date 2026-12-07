@@ -212,6 +212,8 @@ public static class ApplicationServiceCollectionExtensions
         services.AddScoped<ISubscriptionWorkHandler, RenewalWorkHandler>();
         services.AddScoped<ISubscriptionWorkHandler, PlanMeterRatesPropagationWorkHandler>();
         services.AddScoped<ISubscriptionWorkHandler, PlanCreditTermsPropagationWorkHandler>();
+        services.AddScoped<ISubscriptionWorkHandler, PlanIncludedPerSeatPropagationWorkHandler>();
+        services.AddScoped<ExistingSubscriberIncludedPerSeat>();
         services.AddScoped<ISubscriptionWorkHandler, CancellationEffectiveWorkHandler>();
         services.AddScoped<ISubscriptionWorkHandler, UsagePeriodClosureWorkHandler>();
         services.AddScoped<ISubscriptionWorkHandler, UsageInvoiceChargeWorkHandler>();
@@ -367,6 +369,7 @@ public static class ApplicationServiceCollectionExtensions
             SubscriptionInvoiceDocumentService>();
         services.AddScoped<IEntitlementService, EntitlementService>();
         services.AddScoped<IMeterAllowanceResolver, MeterAllowanceResolver>();
+        services.AddScoped<IPerSeatAllowanceRaiser, PerSeatAllowanceRaiser>();
         services.AddScoped<IUsageRecordingService, UsageRecordingService>();
         services.AddScoped<IUsageProjectionPublisher, UsageProjectionPublisher>();
         services.AddScoped<IUsageProjectionReconciler, UsageProjectionReconciler>();

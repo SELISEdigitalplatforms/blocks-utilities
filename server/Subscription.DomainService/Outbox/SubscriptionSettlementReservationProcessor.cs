@@ -91,7 +91,9 @@ public sealed class SubscriptionSettlementReservationProcessor : ISubscriptionSe
         IOptionsMonitor<SubscriptionOptions> options,
         ILogger<SubscriptionSettlementReservationProcessor> logger,
         TimeProvider? time = null,
-        ISubscriptionFinancialDocumentAnnouncer? documents = null)
+        ISubscriptionFinancialDocumentAnnouncer? documents = null,
+        // Optional; without it no per-seat window is raised by a recovered increase (spec 013).
+        IPerSeatAllowanceRaiser? seatRaiser = null)
     {
         _subscriptions = subscriptions;
         _payments = payments;
@@ -102,6 +104,7 @@ public sealed class SubscriptionSettlementReservationProcessor : ISubscriptionSe
         _logger = logger;
         _time = time ?? TimeProvider.System;
         _documents = documents;
+        _seatRaiser = seatRaiser;
     }
 
     /// <summary>
@@ -113,6 +116,7 @@ public sealed class SubscriptionSettlementReservationProcessor : ISubscriptionSe
     /// to the document sweep's own lookback window, which is shorter than the reservation grace.
     /// </remarks>
     private readonly ISubscriptionFinancialDocumentAnnouncer? _documents;
+    private readonly IPerSeatAllowanceRaiser? _seatRaiser;
 
     public async Task<int> RecoverStaleAsync(string tenantId, CancellationToken cancellationToken)
     {
@@ -295,6 +299,13 @@ public sealed class SubscriptionSettlementReservationProcessor : ISubscriptionSe
         }
 
         _cache.Invalidate(subscription.TenantId, subscription.OrganizationId);
+
+        if (_seatRaiser is not null &&
+            reservation is { Kind: SettlementReservationKind.QuantityIncrease, QuantityChange: { } increase })
+        {
+            await _seatRaiser.RaiseOpenWindowsAsync(
+                subscription, increase.RequestedQuantities, reservation.CorrelationId, cancellationToken);
+        }
 
         if (_documents is not null && paymentDetailId is { Length: > 0 } invoiced)
         {

@@ -43,9 +43,12 @@ public sealed class PlanCatalogueService : IPlanCatalogueService
         ExistingSubscriberPriceTerms existingSubscribers,
         IMeterCatalogueService? meterCatalogue = null,
         ISubscriptionAuditRepository? auditEvents = null,
-        ISubscriptionWorkScheduler? scheduler = null)
+        ISubscriptionWorkScheduler? scheduler = null,
+        // Pushes "included per seat" inline on a host without the work queue (spec 013).
+        ExistingSubscriberIncludedPerSeat? includedPerSeat = null)
     {
         _scheduler = scheduler;
+        _includedPerSeat = includedPerSeat;
         _auditEvents = auditEvents;
         _existingSubscribers = existingSubscribers;
         _meterCatalogue = meterCatalogue;
@@ -68,6 +71,7 @@ public sealed class PlanCatalogueService : IPlanCatalogueService
 
     /// <summary>Optional: absent (tests, hosts without a worker), overage rates are pushed inline.</summary>
     private readonly ISubscriptionWorkScheduler? _scheduler;
+    private readonly ExistingSubscriberIncludedPerSeat? _includedPerSeat;
 
     public async Task<SubscriptionOperationResult<PlanResponse>> CreatePlanAsync(
         CreatePlanRequest request,
@@ -221,6 +225,16 @@ public sealed class PlanCatalogueService : IPlanCatalogueService
             return archivedRefusal;
         }
 
+        if (plan.SubscriberScope == SubscriberScope.User &&
+            request.Meters.Any(meter => meter.IncludedPerSeat))
+        {
+            return SubscriptionOperationResult<PlanResponse>.Failure(
+                PaymentFailureKind.Validation,
+                CreatePlanRequestValidator.UserPlanPerSeatCode,
+                CreatePlanRequestValidator.UserPlanPerSeatMessage,
+                correlationId);
+        }
+
         // Allowed with subscribers on it. Each of them bills from the snapshot copied at signup, so
         // this edit becomes the next version for whoever subscribes next and reaches nobody
         // already on the plan. The version being replaced is kept first, read-only.
@@ -266,6 +280,9 @@ public sealed class PlanCatalogueService : IPlanCatalogueService
 
         await RecordCreditTermsChangesAsync(
             context, plan, edited, request.ApplyCreditTermsToExistingSubscribers, correlationId, cancellationToken);
+
+        await RecordIncludedPerSeatChangesAsync(
+            context, plan, edited, request.ApplyIncludedPerSeatToExistingSubscribers, correlationId, cancellationToken);
 
         if (_meterCatalogue is not null)
         {
@@ -1635,6 +1652,64 @@ public sealed class PlanCatalogueService : IPlanCatalogueService
         }
     }
 
+    /// <summary>
+    /// Records each meter whose "included per seat" setting the edit changed and, when asked, pushes
+    /// every meter's current setting to the subscribers already on the plan (spec 013).
+    /// </summary>
+    /// <remarks>
+    /// The credit terms pattern: compared against the plan before the save for the record, pushed
+    /// for every meter when asked so a re-save brings earlier subscribers in step, safe to repeat.
+    /// </remarks>
+    private async Task RecordIncludedPerSeatChangesAsync(
+        SubscriptionContext context,
+        Plan before,
+        Plan after,
+        bool applyToExistingSubscribers,
+        string correlationId,
+        CancellationToken cancellationToken)
+    {
+        foreach (var meter in after.Meters)
+        {
+            var previous = before.Meters.Find(candidate =>
+                string.Equals(candidate.MeterKey, meter.MeterKey, StringComparison.Ordinal))?.IncludedPerSeat ?? false;
+
+            if (previous != meter.IncludedPerSeat)
+            {
+                await RecordCatalogueChangeAsync(
+                    context, before, "PlanIncludedPerSeatUpdate",
+                    correlationId, cancellationToken,
+                    detail: $"Included per seat for {meter.MeterKey}: {(previous ? "on" : "off")} → " +
+                        (meter.IncludedPerSeat ? "on" : "off") +
+                        (applyToExistingSubscribers ? "; applied to existing subscribers from their next usage window" : string.Empty));
+            }
+
+            if (!applyToExistingSubscribers)
+            {
+                continue;
+            }
+
+            if (_scheduler is not null)
+            {
+                await _scheduler.TryScheduleAsync(
+                    SubscriptionWorkType.PlanIncludedPerSeatPropagation,
+                    context.TenantId,
+                    PlanIncludedPerSeatPropagationWorkHandler.KeyFor(before.ItemId, correlationId, meter.MeterKey),
+                    DateTime.UtcNow,
+                    correlationId,
+                    before.ItemId,
+                    before.OrganizationId,
+                    cancellationToken);
+            }
+            else if (_includedPerSeat is not null)
+            {
+                after.ItemId = before.ItemId;
+                after.TenantId = context.TenantId;
+                await _includedPerSeat.ApplyAsync(
+                    after, meter.MeterKey, context.ActorId, context.UserId, correlationId, cancellationToken);
+            }
+        }
+    }
+
     /// <summary><c>on sale: CHF 150, EUR 140 (minor units)</c>, <c>paused: …</c>, or <c>not sold</c>.</summary>
     private static string DescribeCreditTerms(MeterTopUpTerms? terms) =>
         terms is null
@@ -1792,6 +1867,7 @@ public sealed class PlanCatalogueService : IPlanCatalogueService
                 CarryForwardCap = meter.CarryForwardCap,
                 OverageAllowed = meter.OverageAllowed,
                 Unlimited = meter.Unlimited,
+                IncludedPerSeat = meter.IncludedPerSeat,
                 // Written to the list only. The single legacy fields are left empty, so a plan
                 // saved from here on never carries two versions of its pace.
                 SubLimits = meter.SubLimits
