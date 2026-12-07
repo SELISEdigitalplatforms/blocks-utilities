@@ -131,6 +131,16 @@ Unchanged. Whoever may create or edit plans today may set the flag and the push 
 - A window opened before the flag reached the subscription has `SeatsSnapshot` null, so it is never raised. That is decision 5 enforced by the data, not by a date check.
 - Called right after the seat change is applied (`ApplyFreeIncreaseAsync`, `PromoteAsync`). It is also checked when usage is recorded or an entitlement is read, so a raise lost to a crash is repaired the next time the window is used.
 
+## Amendment 2 (2026-12-08, step 4): pushing to existing subscribers
+
+**Problem.** Two gaps showed up while building the push (decision 9):
+1. Each subscription keeps its own copy of the plan's quantity items, made at signup. When a plan's seat item is ticked now (decision 15), existing subscribers' copies stay unticked, so their seat count is unknown and nothing would be multiplied.
+2. A running window that has recorded nothing has no counter yet. It would open at the new per-seat total as soon as the flag reached the subscriber, which breaks decision 5 and AC-12.
+
+**Decisions** (approved 2026-12-08):
+- The push also marks the plan's seat item as `CountsMembers` on the subscriber's quantity items and on their plan copy, when the flag is on and the mark is missing.
+- Before the flag changes on a subscriber, their running window is opened at the allowance it has under the old setting, with `SeatsSnapshot` empty. This is an insert-only write (`OpenWindowAsync`) that records no usage, so the ledger repair sweep still agrees. A window already open is left alone.
+
 ## Plan
 
 One PR per step, each to `dev`, each with tests at the service seams. Every step leaves `dev` working: the flag does nothing until step 2, and nothing sets it except the API from step 1.
