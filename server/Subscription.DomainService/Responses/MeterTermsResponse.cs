@@ -53,6 +53,12 @@ public sealed class MeterTermsResponse
     public bool IncludedPerSeat { get; init; }
 
     /// <summary>
+    /// <see cref="IncludedQuantity"/> times this subscription's seats, on a per-seat meter; null
+    /// otherwise. Spec 013.
+    /// </summary>
+    public decimal? IncludedTotal { get; init; }
+
+    /// <summary>
     /// What overage costs in this subscription's own currency, or null. Null covers two distinct
     /// cases a client must be able to tell apart from <see cref="OverageAllowed"/> alone:
     /// overage is blocked outright, or overage is allowed but this plan defines no rate table for
