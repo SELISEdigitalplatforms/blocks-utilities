@@ -25,6 +25,20 @@ public sealed class SubscriptionProrationCalculatorTests
         outcome.NewCreditBalanceMinor.Should().Be(0);
     }
 
+    [Theory]
+    [InlineData("CHF", 1_050)] // spec 012: 10.37 is charged as 10.50
+    [InlineData("EUR", 1_037)]
+    public void A_chf_upgrade_charges_the_difference_rounded_to_half_a_franc(string currency, long charged)
+    {
+        var subscription = NewSubscription(oldAmountMinor: 1_000);
+        subscription.CurrencyCode = currency;
+
+        var outcome = Calculate(subscription, NewPrice(2_037), [], PeriodStart);
+
+        outcome.ChargeMinor.Should().Be(charged);
+        outcome.Breakdown.NetSettlementMinor.Should().Be(1_037, "the exact difference, for the invoice");
+    }
+
     [Fact]
     public void An_upgrade_right_at_period_end_charges_almost_nothing()
     {
