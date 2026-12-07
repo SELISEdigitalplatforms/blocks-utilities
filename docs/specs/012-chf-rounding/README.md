@@ -71,7 +71,7 @@ There is no single place every charge passes through. The two hosted checkouts g
 | 6 | Outstanding settlement retry | nothing new: it sums payments that were already rounded, so it stays a multiple of 5 | summed with the other components |
 | 7 | Offline invoices (bank transfer) | the same points as 1 to 4, so the document source is built from the rounded amount | the document source |
 
-Amounts stored before the release (reservations, pending annual periods, outstanding settlements) keep the value they were stored with and are charged as they are. That matches decision 3. It also avoids a replayed charge under an existing idempotency key arriving with a changed amount, which the payment module would reject.
+Plan and quantity change reservations and outstanding settlements stored before the release keep the value they were stored with and are charged as they are, so a replayed charge under an existing idempotency key never arrives with a changed amount, which the payment module would reject. A pending annual period is different: its amount is rounded when the boundary charges it, because each renewal attempt has its own idempotency key and decision 3 asks for every charge after the release to be rounded.
 
 ### Carried to the document
 
