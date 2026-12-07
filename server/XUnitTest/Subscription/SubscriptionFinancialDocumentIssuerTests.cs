@@ -559,6 +559,68 @@ public sealed class SubscriptionFinancialDocumentIssuerTests
         document.Lines.Sum(line => line.AmountMinor).Should().Be(3_220);
     }
 
+    [Theory]
+    [InlineData("CHF", 959.50, 20, 95_950)] // exact 959.30 charged as 959.50
+    [InlineData("CHF", 959.30, 0, 95_930)] // charged before spec 012: nothing explained as rounding
+    [InlineData("EUR", 959.50, 0, 95_930)] // only CHF is rounded
+    public async Task A_rounded_chf_charge_shows_the_rounding_on_its_own_row(
+        string currency, decimal paid, long rounding, long total)
+    {
+        Subscribed();
+        SettledRenewal(payment =>
+        {
+            payment.CurrencyCode = currency;
+            payment.PreciseAmount = paid;
+        });
+
+        var document = await Issuer().IssueDocumentForPaymentAsync(
+            TenantId, "pay-1", "corr-1", CancellationToken.None);
+
+        document!.Amounts.NetSubtotalMinor.Should().Be(90_000);
+        document.Amounts.TaxAmountMinor.Should().Be(6_930, "VAT is never changed by the rounding");
+        document.Amounts.RoundingAdjustmentMinor.Should().Be(rounding);
+        document.Amounts.TotalMinor.Should().Be(total);
+    }
+
+    [Fact]
+    public async Task A_rounded_settlement_keeps_the_rounding_out_of_net_and_vat()
+    {
+        Subscribed();
+        SettledRenewal(payment =>
+        {
+            payment.OrderId = SubscriptionConstants.SettlementOrderIdFor(
+                SubscriptionId,
+                SettlementReservationKind.QuantityIncrease,
+                "res-5");
+            payment.PreciseAmount = 32.00m; // exact 32.20, rounded to the nearest 0.50
+            payment.SubscriptionGrossAmountMinor = null;
+            payment.SubscriptionBuiltInDiscountMinor = null;
+            payment.SubscriptionPromotionalDiscountMinor = null;
+            payment.SubscriptionNetAmountMinor = null;
+            payment.SubscriptionTaxAmountMinor = null;
+            payment.SubscriptionCreditAmountMinor = null;
+            payment.SubscriptionSettlement = new SubscriptionSettlementBreakdown
+            {
+                Outgoing = new SubscriptionSettlementSide
+                {
+                    GrossAmountMinor = 1_200, PeriodTotalMinor = 1_200, ProratedValueMinor = 805
+                },
+                Target = new SubscriptionSettlementSide
+                {
+                    GrossAmountMinor = 6_000, PeriodTotalMinor = 6_000, ProratedValueMinor = 4_025
+                },
+                NetSettlementMinor = 3_220
+            };
+        });
+
+        var document = await Issuer().IssueDocumentForPaymentAsync(
+            TenantId, "pay-1", "corr-1", CancellationToken.None);
+
+        document!.Amounts.NetSubtotalMinor.Should().Be(3_220);
+        document.Amounts.RoundingAdjustmentMinor.Should().Be(-20);
+        document.Amounts.TotalMinor.Should().Be(3_200);
+    }
+
     [Fact]
     public async Task A_settlement_invoice_carries_its_two_sided_breakdown()
     {

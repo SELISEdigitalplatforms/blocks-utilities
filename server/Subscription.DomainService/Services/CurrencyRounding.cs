@@ -49,6 +49,18 @@ public static class CurrencyRounding
         return (rounded, rounded - amountMinor);
     }
 
+    /// <summary>
+    /// The rounding a payment shows against its exact amount: <c>paid - exact</c> when rounding the
+    /// exact amount gives what was paid, otherwise 0. A payment from before spec 012, or one that
+    /// differs for any other reason, is never explained away as rounding.
+    /// </summary>
+    public static long AdjustmentBetween(long paidMinor, long exactMinor, string? currencyCode)
+    {
+        var (rounded, adjustment) = Payable(exactMinor, currencyCode);
+
+        return rounded == paidMinor ? adjustment : 0;
+    }
+
     // round(n / d / step) * step for n > 0, halves up; integer only, so 425 Rappen is never 449.99.
     private static long NearestStep(Int128 numerator, long denominator)
     {
