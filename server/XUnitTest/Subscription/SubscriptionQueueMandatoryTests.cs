@@ -310,6 +310,37 @@ public sealed class SubscriptionQueueMandatoryTests
             "the sweep is the only thing that captures, so a pass that skipped it leaves a gap");
     }
 
+    /// <summary>
+    /// A hosted credit checkout nobody paid or came back from waits at AwaitingPayment. Only the
+    /// recovery run reads its expired session and fails it; until then every new purchase is
+    /// refused as "checkout in progress", so the announcer must look for it.
+    /// </summary>
+    [Fact]
+    public async Task An_abandoned_credit_checkout_is_announced_for_recovery()
+    {
+        var purchases = new Mock<ISubscriptionCreditPurchaseRepository>();
+        purchases
+            .Setup(repository => repository.ListStaleAsync(
+                TenantId,
+                It.Is<IReadOnlyCollection<CreditPurchaseStatus>>(statuses =>
+                    statuses.Contains(CreditPurchaseStatus.AwaitingPayment)),
+                It.IsAny<DateTime>(), It.IsAny<int>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync([new SubscriptionCreditPurchase { ItemId = "purchase-1", TenantId = TenantId }]);
+        purchases
+            .Setup(repository => repository.ListStaleAsync(
+                TenantId,
+                It.Is<IReadOnlyCollection<CreditPurchaseStatus>>(statuses =>
+                    !statuses.Contains(CreditPurchaseStatus.AwaitingPayment)),
+                It.IsAny<DateTime>(), It.IsAny<int>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync([]);
+
+        var announced = await Announcer(creditPurchases: purchases.Object)
+            .AnnounceAsync(TenantId, CancellationToken.None);
+
+        announced.Should().Be(1);
+        _announced.Should().Equal(SubscriptionWorkType.CreditPurchaseRecovery);
+    }
+
     [Fact]
     public async Task A_tenant_owing_nothing_is_announced_for_nothing()
     {
@@ -571,7 +602,8 @@ public sealed class SubscriptionQueueMandatoryTests
 
     private SubscriptionRepairAnnouncer Announcer(
         IUsageProjectionReconciler? usageProjections = null,
-        ISubscriptionReportingService? reports = null) => new(
+        ISubscriptionReportingService? reports = null,
+        ISubscriptionCreditPurchaseRepository? creditPurchases = null) => new(
         _scheduler.Object,
         _subscriptions.Object,
         _links.Object,
@@ -584,6 +616,7 @@ public sealed class SubscriptionQueueMandatoryTests
         NullLogger<SubscriptionRepairAnnouncer>.Instance,
         _time,
         usageProjections: usageProjections,
+        creditPurchases: creditPurchases,
         reports: reports);
 
     private SubscriptionQueueHealthCheck Health(

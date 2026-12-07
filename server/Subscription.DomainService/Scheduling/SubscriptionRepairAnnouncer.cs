@@ -397,12 +397,14 @@ public sealed class SubscriptionRepairAnnouncer
             due.Add(SubscriptionWorkType.FinancialDocumentIssue);
         }
 
-        // A purchase left Pending or Charged past the time its own request needed. Charged ones
-        // matter most: the card was charged and the credits have not been granted.
+        // A purchase left Pending, AwaitingPayment or Charged past the time its own request needed.
+        // Charged ones matter most: the card was charged and the credits have not been granted.
+        // AwaitingPayment is a hosted checkout nobody paid or returned from: without this its
+        // expired session is never read, and every later purchase is refused as in progress.
         if (_creditPurchases is not null &&
             (await _creditPurchases.ListStaleAsync(
                 tenantId,
-                [CreditPurchaseStatus.Pending, CreditPurchaseStatus.Charged],
+                [CreditPurchaseStatus.Pending, CreditPurchaseStatus.AwaitingPayment, CreditPurchaseStatus.Charged],
                 now.AddSeconds(-Math.Max(30, options.CreditPurchaseRecoveryAfterSeconds)),
                 1,
                 cancellationToken)).Count > 0)

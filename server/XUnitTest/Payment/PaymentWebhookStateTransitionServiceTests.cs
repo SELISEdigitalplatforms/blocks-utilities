@@ -295,6 +295,91 @@ public sealed class PaymentWebhookStateTransitionServiceTests
         _payments.Verify();
     }
 
+    /// <summary>
+    /// A hosted checkout nobody paid: Stripe expires the session. Without recording that, the
+    /// payment stays PROCESSING for good and whatever waits on it (a credit purchase) is stuck.
+    /// </summary>
+    [Fact]
+    public async Task ApplyAsync_ExpiredCheckoutSession_RefusesTheWaitingPayment()
+    {
+        _payments.Setup(p => p.GetByIdAsync("tenant", "pay-1", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(PaidRecord(PaymentFlows.HostedCheckout));
+        SetupConvert(10, "EUR", 1000);
+        _payments.Setup(p => p.ApplyAuthorisationAsync(
+                "tenant", "pay-1", false, 10, It.IsAny<bool>(), "cs_1", It.IsAny<DateTime>(),
+                It.IsAny<PaymentInstrument?>(),
+                It.IsAny<string?>(),
+                It.Is<PaymentOutboxEvent>(e => e.EventType == PaymentConstants.PaymentRefused),
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(true)
+            .Verifiable();
+
+        var webhook = ExpiredSession();
+        await CreateService().ApplyAsync(webhook, CancellationToken.None);
+
+        _payments.Verify();
+        _setupTransitions.Verify(s => s.ApplyAsync(webhook, It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    /// <summary>
+    /// Only a hosted checkout still waiting is ended by its session expiring. A card-setup
+    /// record is its own handler's, and a decided payment keeps its outcome.
+    /// </summary>
+    [Theory]
+    [InlineData(PaymentFlows.PaymentMethodSetup, PaymentStatuses.Processing, false)]
+    [InlineData(PaymentFlows.HostedCheckout, PaymentStatuses.Captured, false)]
+    [InlineData(PaymentFlows.HostedCheckout, PaymentStatuses.Processing, true)]
+    public async Task ApplyAsync_ExpiredCheckoutSession_LeavesAnythingElseAlone(
+        string flow, string status, bool confirmed)
+    {
+        var payment = PaidRecord(flow);
+        payment.PaymentStatus = status;
+        payment.WebhookConfirmedAtUtc = confirmed ? DateTime.UtcNow : null;
+        _payments.Setup(p => p.GetByIdAsync("tenant", "pay-1", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(payment);
+
+        await CreateService().ApplyAsync(ExpiredSession(), CancellationToken.None);
+
+        VerifyNoAuthorisationWritten();
+    }
+
+    /// <summary>A cancelled intent is not a session expiry and changes nothing here.</summary>
+    [Fact]
+    public async Task ApplyAsync_CancelledIntentOtherThanSessionExpiry_DoesNotLoadThePayment()
+    {
+        var webhook = Webhook(WebhookIntent.Cancelled, "payment_intent.canceled", payload: new PaymentWebhookPayload
+        {
+            PaymentDetailId = "pay-1",
+            PspReference = "pi_1",
+            Success = false,
+            AmountMinorUnits = 1000,
+            CurrencyCode = "EUR"
+        });
+
+        await CreateService().ApplyAsync(webhook, CancellationToken.None);
+
+        _setupTransitions.Verify(s => s.ApplyAsync(webhook, It.IsAny<CancellationToken>()), Times.Once);
+        _payments.Verify(p => p.GetByIdAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+        VerifyNoAuthorisationWritten();
+    }
+
+    private void VerifyNoAuthorisationWritten() =>
+        _payments.Verify(p => p.ApplyAuthorisationAsync(
+            It.IsAny<string>(), It.IsAny<string>(), It.IsAny<bool>(), It.IsAny<decimal>(),
+            It.IsAny<bool>(), It.IsAny<string>(), It.IsAny<DateTime>(),
+            It.IsAny<PaymentInstrument?>(), It.IsAny<string?>(), It.IsAny<PaymentOutboxEvent>(),
+            It.IsAny<CancellationToken>()), Times.Never);
+
+    private static PaymentWebhookInbox ExpiredSession() =>
+        Webhook(WebhookIntent.Cancelled, "checkout.session.expired", payload: new PaymentWebhookPayload
+        {
+            PaymentDetailId = "pay-1",
+            PspReference = "cs_1",
+            Success = false,
+            AmountMinorUnits = 1000,
+            CurrencyCode = "EUR"
+        });
+
     private static PaymentWebhookInbox AttemptOnlyFailure() =>
         Webhook(WebhookIntent.Authorization, "payment_intent.payment_failed", payload: new PaymentWebhookPayload
         {
