@@ -178,3 +178,6 @@ Round 3:
 Round 4:
 13. Usage alerts re-arm when a seat increase raises the allowance.
 14. Pace limits stay fixed.
+
+Round 5 (during step 1):
+15. The seat item must be ticked (`CountsMembers`), even on a plan that sells only one quantity. Existing per-seat plans (Signature's) must tick it on their seat quantity before switching per seat on. The rest of the seat code treats a single unmarked quantity as the seat count; per seat deliberately does not.
