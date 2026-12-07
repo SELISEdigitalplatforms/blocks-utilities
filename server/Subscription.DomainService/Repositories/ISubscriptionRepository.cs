@@ -335,6 +335,22 @@ public interface ISubscriptionRepository
     /// sale for it — announcing it in the same write when <paramref name="outboxEvent"/> is given.
     /// Refuses unless the subscription is still on <paramref name="planId"/>.
     /// </summary>
+    /// <summary>
+    /// Sets one meter's "included per seat" flag on the subscription's own plan copy (spec 013) and,
+    /// when <paramref name="seatItemKey"/> is given, marks that quantity as the seat count on the
+    /// subscription and its plan copy. Versioned, and refused unless the subscription is still on
+    /// <paramref name="planId"/>.
+    /// </summary>
+    Task<bool> TrySetMeterIncludedPerSeatAsync(
+        string tenantId,
+        string subscriptionId,
+        int expectedVersion,
+        string planId,
+        string meterKey,
+        bool includedPerSeat,
+        string? seatItemKey,
+        CancellationToken cancellationToken);
+
     Task<bool> TrySetMeterTopUpAsync(
         string tenantId,
         string subscriptionId,

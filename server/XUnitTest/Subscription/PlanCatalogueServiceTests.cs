@@ -1394,6 +1394,40 @@ public sealed class PlanCatalogueServiceTests
             It.IsAny<CancellationToken>()), Times.Exactly(scheduled));
     }
 
+    [Theory]
+    [InlineData(true, 1)]
+    [InlineData(false, 0)]
+    public async Task Switching_included_per_seat_on_is_recorded_and_pushed_only_when_asked(bool apply, int scheduled)
+    {
+        StorePlan(StoredPlan());
+        _catalogue
+            .Setup(repository => repository.TryUpdatePlanAsync(
+                TenantId, "plan-1", 1, It.IsAny<Plan>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(true);
+        _scheduler = new Mock<ISubscriptionWorkScheduler>();
+        var edited = EditedPlan();
+        edited.QuantityItems = [new PlanQuantityItemRequest { ItemKey = "seat", UnitLabel = "seat", CountsMembers = true }];
+        edited.Meters[0].IncludedPerSeat = true;
+        edited.ApplyIncludedPerSeatToExistingSubscribers = apply;
+
+        var result = await Service().UpdatePlanAsync("plan-1", edited, "corr-1", CancellationToken.None);
+
+        result.IsSuccess.Should().BeTrue();
+        _auditTrail.Verify(trail => trail.RecordAsync(
+            It.Is<SubscriptionAuditEvent>(recorded =>
+                recorded.Operation == "PlanIncludedPerSeatUpdate" && recorded.AggregateId == "plan-1"),
+            It.IsAny<CancellationToken>()), Times.Once);
+        _scheduler.Verify(work => work.TryScheduleAsync(
+            SubscriptionWorkType.PlanIncludedPerSeatPropagation,
+            TenantId,
+            "plan-included-per-seat/plan-1/corr-1/screening",
+            It.IsAny<DateTime>(),
+            "corr-1",
+            "plan-1",
+            It.IsAny<string?>(),
+            It.IsAny<CancellationToken>()), Times.Exactly(scheduled));
+    }
+
     /// <summary>
     /// The case the option exists for: terms changed before it existed, so the plan already holds
     /// them and only the subscribers are behind. Re-saving with the box ticked must reach them even

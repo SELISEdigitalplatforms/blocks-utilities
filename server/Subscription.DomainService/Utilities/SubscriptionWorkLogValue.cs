@@ -40,7 +40,8 @@ public static class SubscriptionWorkLogValue
         workType is not (SubscriptionWorkType.FinancialDocumentIssue
             or SubscriptionWorkType.FinancialDocumentDelivery
             or SubscriptionWorkType.PlanMeterRatesPropagation
-            or SubscriptionWorkType.PlanCreditTermsPropagation);
+            or SubscriptionWorkType.PlanCreditTermsPropagation
+            or SubscriptionWorkType.PlanIncludedPerSeatPropagation);
 
     /// <summary>
     /// Scopes the lines that follow to one subscription, for code that learns the subscription only

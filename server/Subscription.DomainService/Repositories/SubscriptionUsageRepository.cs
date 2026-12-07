@@ -499,6 +499,40 @@ public sealed class SubscriptionUsageRepository : ISubscriptionUsageRepository
         return result.ModifiedCount == 1;
     }
 
+    public async Task OpenWindowAsync(SubscriptionUsageCounter seed, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(seed);
+
+        try
+        {
+            await Counters(seed.TenantId).UpdateOneAsync(
+                Builders<SubscriptionUsageCounter>.Filter.Eq(counter => counter.ItemId, seed.ItemId),
+                Builders<SubscriptionUsageCounter>.Update
+                    .SetOnInsert(counter => counter.TenantId, seed.TenantId)
+                    .SetOnInsert(counter => counter.OrganizationId, seed.OrganizationId)
+                    .SetOnInsert(counter => counter.SubscriptionId, seed.SubscriptionId)
+                    .SetOnInsert(counter => counter.MeterKey, seed.MeterKey)
+                    .SetOnInsert(counter => counter.SeatNumber, seed.SeatNumber)
+                    .SetOnInsert(counter => counter.PeriodKey, seed.PeriodKey)
+                    .SetOnInsert(counter => counter.PeriodStartUtc, seed.PeriodStartUtc)
+                    .SetOnInsert(counter => counter.PeriodEndUtc, seed.PeriodEndUtc)
+                    .SetOnInsert(counter => counter.ExpiresAtUtc, seed.ExpiresAtUtc)
+                    .SetOnInsert(counter => counter.LimitSnapshot, seed.LimitSnapshot)
+                    .SetOnInsert(counter => counter.SeatsSnapshot, seed.SeatsSnapshot)
+                    .SetOnInsert(counter => counter.Balance, 0m)
+                    .SetOnInsert(counter => counter.AppliedRecordCount, 0L)
+                    .SetOnInsert(counter => counter.NotifiedThresholds, [])
+                    .SetOnInsert(counter => counter.LastUpdatedAtUtc, DateTime.UtcNow),
+                new UpdateOptions { IsUpsert = true },
+                cancellationToken).ConfigureAwait(false);
+        }
+        catch (MongoWriteException exception)
+            when (exception.WriteError?.Category == ServerErrorCategory.DuplicateKey)
+        {
+            // A recording opened it first, at the same frozen figure; that is the outcome wanted.
+        }
+    }
+
     public async Task<SubscriptionUsageCounter?> TryRaiseSeatsAsync(
         string tenantId,
         string counterId,
