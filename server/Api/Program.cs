@@ -18,6 +18,7 @@ using Subscription.DomainService.Utilities;
 using Sms.DomainService.Utilities;
 using Utility.DomainService.MagicLink.Utilities;
 using Utility.DomainService.Messaging;
+using Utility.DomainService.PdfGenerator.service;
 using Utility.DomainService.PdfGenerator.Utilities;
 using Utility.DomainService.TemplateEngine.Utilities;
 
@@ -43,6 +44,7 @@ ApplicationConfigurations.ConfigureApiEnv(builder, args);
 // migrated, the legacy "Secrets" document) is merged into IConfiguration,
 // exposing the "FrontendRuntime" section consumed below.
 builder.Configuration.AddKeyValueConfiguration(secret, "blocks-secret-utilities");
+builder.Configuration.AddInMemoryCollection(await AsposeLicense.ReadFromVaultAsync(paymentVault));
 
 ApplicationConfigurations.ConfigureServices(builder.Services, GetCombinedMessageConfiguration(secret.MessageConnectionString));
 

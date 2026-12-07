@@ -1,3 +1,4 @@
+using Blocks.Genesis;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 
@@ -29,6 +30,36 @@ namespace Utility.DomainService.PdfGenerator.service
     public static class AsposeLicense
     {
         private const string LicenseFileName = "Aspose.Words.lic";
+
+        /// <summary>
+        /// The Key Vault secret holding the .lic file's bytes, base64 encoded. Key Vault names allow
+        /// only letters, digits and dashes, hence not the configuration key itself.
+        /// </summary>
+        public const string VaultSecretName = "AsposeWordsLicenseBase64";
+
+        /// <summary>
+        /// Reads the licence from the platform vault as an <c>Aspose:LicenseBase64</c> configuration
+        /// entry for the host to add. Returns nothing when the vault has no such secret or cannot be
+        /// reached, so the environment and file fallbacks in <see cref="EnsureApplied"/> still apply.
+        /// </summary>
+        public static async Task<Dictionary<string, string?>> ReadFromVaultAsync(IVault vault)
+        {
+            try
+            {
+                var secrets = await vault.ProcessSecretsAsync([VaultSecretName]).ConfigureAwait(false);
+                if (secrets.TryGetValue(VaultSecretName, out var base64) && !string.IsNullOrWhiteSpace(base64))
+                {
+                    return new() { ["Aspose:LicenseBase64"] = base64 };
+                }
+            }
+            catch (Exception ex)
+            {
+                // Not fatal, same as a missing licence: EnsureApplied reports the watermark later.
+                Serilog.Log.Warning(ex, "AsposeLicense: Could not read {SecretName} from the vault", VaultSecretName);
+            }
+
+            return new();
+        }
 
         private static readonly object Gate = new();
         private static bool _attempted;
