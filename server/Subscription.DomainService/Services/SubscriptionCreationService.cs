@@ -1796,8 +1796,10 @@ public sealed class SubscriptionCreationService : ISubscriptionCreationService
             + (nextCharge.AnnualBundled ? nextCharge.Annual!.NetAmountMinor : 0);
         var nextChargeTaxAmountMinor = nextCharge.Charge.TaxAmountMinor
             + (nextCharge.AnnualBundled ? nextCharge.Annual!.TaxAmountMinor : 0);
-        var nextChargeTotalMinor = nextCharge.Charge.AmountMinor
-            + (nextCharge.AnnualBundled ? nextCharge.Annual!.AmountMinor : 0);
+        // Spec 012: the renewal rounds the combined amount it charges, so the quote does too.
+        var (nextChargeTotalMinor, nextChargeRoundingMinor) = CurrencyRounding.Payable(
+            nextCharge.Charge.AmountMinor + (nextCharge.AnnualBundled ? nextCharge.Annual!.AmountMinor : 0),
+            subscription.CurrencyCode);
 
         // The steady-state price's date is distinct from the conversion stub's date. A monthly
         // stub reaches the first full period at its end; an annual term bundled into the conversion
@@ -1815,6 +1817,9 @@ public sealed class SubscriptionCreationService : ISubscriptionCreationService
         // the money above it now describe the same charge.
         var fullPeriodCharge = ResolveFullPeriodRenewal(subscription, recurringChargeAtUtc);
 
+        var (renewalPayable, renewalRounding) =
+            CurrencyRounding.Payable(fullPeriodCharge.AmountMinor, subscription.CurrencyCode);
+
         return new SubscriptionPreviewResponse
         {
             CurrencyCode = subscription.CurrencyCode,
@@ -1828,6 +1833,10 @@ public sealed class SubscriptionCreationService : ISubscriptionCreationService
             // The exact expression SubscriptionCheckoutService charges — see its own call to the
             // same method — so this figure and the one actually taken cannot diverge.
             TotalDueNowMinor = SubscriptionAmountCalculator.InitialChargeAmountMinor(subscription),
+            RoundingAdjustmentMinor = CurrencyRounding.AdjustmentBetween(
+                SubscriptionAmountCalculator.InitialChargeAmountMinor(subscription),
+                netSubtotalMinor + taxMinor,
+                subscription.CurrencyCode),
             Prorated = subscription.InitialChargeProrated,
             CoveredDays = subscription.ProrationDays,
             TotalDays = subscription.ProrationTotalDays,
@@ -1835,7 +1844,8 @@ public sealed class SubscriptionCreationService : ISubscriptionCreationService
             // The opening period alone — the stub, when there is one. A prepaid term is in Prepaid.
             PeriodEndUtc = subscription.CurrentPeriodEndUtc,
             NextRenewalAtUtc = nextRenewalAtUtc,
-            NextRenewalAmountMinor = fullPeriodCharge.AmountMinor,
+            // Spec 012: quoted as the renewal will charge it.
+            NextRenewalAmountMinor = renewalPayable,
             NextRenewal = new SubscriptionPreviewRenewalResponse
             {
                 SubtotalMinor = fullPeriodCharge.GrossAmountMinor,
@@ -1845,7 +1855,8 @@ public sealed class SubscriptionCreationService : ISubscriptionCreationService
                     + fullPeriodCharge.PromotionalDiscountMinor,
                 NetSubtotalMinor = fullPeriodCharge.NetAmountMinor,
                 Tax = BuildTaxResponse(subscription.Price, fullPeriodCharge.TaxAmountMinor),
-                TotalMinor = fullPeriodCharge.AmountMinor,
+                RoundingAdjustmentMinor = renewalRounding,
+                TotalMinor = renewalPayable,
                 RenewalAtUtc = recurringChargeAtUtc
             },
             NextCharge = new SubscriptionPreviewNextChargeResponse
@@ -1862,6 +1873,7 @@ public sealed class SubscriptionCreationService : ISubscriptionCreationService
                 DiscountMinor = nextChargeBuiltInDiscountMinor + nextChargePromotionalDiscountMinor,
                 NetSubtotalMinor = nextChargeNetSubtotalMinor,
                 Tax = BuildTaxResponse(subscription.Price, nextChargeTaxAmountMinor),
+                RoundingAdjustmentMinor = nextChargeRoundingMinor,
                 TotalMinor = nextChargeTotalMinor
             },
             TrialEndsAtUtc = subscription.Trial?.EndsAtUtc,

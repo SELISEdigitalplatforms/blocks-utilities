@@ -121,7 +121,7 @@ public sealed class UsageChargeCalculatorTests
         TaxMode? taxMode = null,
         AutomaticDiscountCombination? quantityDiscountCombination = null) => new()
     {
-        CurrencyCode = "CHF",
+        CurrencyCode = "EUR",
         AutomaticDiscountBasisPoints = automaticDiscountBasisPoints,
         TaxRateBasisPoints = taxRateBasisPoints,
         TaxMode = taxMode,

@@ -155,7 +155,8 @@ public sealed class AutomaticPriceDiscountTests
             9_999,
             band,
             automaticBasisPoints: null,
-            combination: null);
+            combination: null,
+            currencyCode: "EUR");
 
         builtIn.DiscountAmountMinor.Should().Be(band.DiscountAmountMinor);
         builtIn.SubtotalMinor.Should().Be(band.SubtotalMinor);
@@ -169,7 +170,8 @@ public sealed class AutomaticPriceDiscountTests
             0,
             new QuantityDiscountOutcome(null, 0, 0, 0, 0),
             automaticBasisPoints: 800,
-            combination: AutomaticDiscountCombination.Additive);
+            combination: AutomaticDiscountCombination.Additive,
+            currencyCode: "CHF");
 
         builtIn.DiscountAmountMinor.Should().Be(0);
         builtIn.SubtotalMinor.Should().Be(0);

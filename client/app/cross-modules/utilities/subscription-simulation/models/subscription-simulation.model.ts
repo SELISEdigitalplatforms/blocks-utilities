@@ -317,6 +317,8 @@ export interface SubscriptionPreviewRenewal {
   /** Null when the price carries no tax at all. */
   tax: SubscriptionPreviewTax | null;
   /** Equal to {@link SubscriptionPurchasePreview.nextRenewalAmountMinor}. */
+  /** Spec 012: rounding to CHF 0.50. */
+  roundingAdjustmentMinor?: number;
   totalMinor: number;
   /**
    * When this full recurring amount is first charged. It can be later than `nextRenewalAtUtc`
@@ -354,6 +356,8 @@ export interface SubscriptionPreviewNextCharge {
   netSubtotalMinor: number;
   /** Null when the price carries no tax at all. */
   tax: SubscriptionPreviewTax | null;
+  /** Spec 012: rounding to CHF 0.50. */
+  roundingAdjustmentMinor?: number;
   totalMinor: number;
 }
 
@@ -393,6 +397,8 @@ export interface SubscriptionPurchasePreview {
   tax: SubscriptionPreviewTax | null;
   /** What confirming this preview would actually charge. Zero for a card-free trial. */
   totalDueNowMinor: number;
+  /** Spec 012: what rounding the amount due to CHF 0.50 added or took off. Absent from older servers. */
+  roundingAdjustmentMinor?: number;
   prorated: boolean;
   coveredDays: number | null;
   totalDays: number | null;

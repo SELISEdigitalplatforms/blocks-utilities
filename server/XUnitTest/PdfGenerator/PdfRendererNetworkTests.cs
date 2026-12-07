@@ -91,7 +91,7 @@ public sealed class PdfRendererNetworkTests
         using var internalService = new ConnectionCounter();
         var html = $"<html><body><img src=\"{internalService.Url}logo.png\"><p>Invoice</p></body></html>";
         var converter = new AsposeDocumentToPdfConverter(
-            Mock.Of<ILogger<AsposeDocumentToPdfConverter>>(), new ConfigurationBuilder().Build());
+            Mock.Of<ILogger<AsposeDocumentToPdfConverter>>(), new ConfigurationBuilder().Build(), Mock.Of<Blocks.Genesis.IVault>());
 
         using var pdf = await converter.ConvertToPdfAsync(
             new MemoryStream(Encoding.UTF8.GetBytes(html)), new DocumentConversionOptions());
@@ -104,7 +104,7 @@ public sealed class PdfRendererNetworkTests
     public async Task Aspose_never_connects_to_an_internal_address_named_in_html_or_its_header()
     {
         using var internalService = new ConnectionCounter();
-        var engine = new AsposePdfEngine(Mock.Of<ILogger<AsposePdfEngine>>(), new ConfigurationBuilder().Build());
+        var engine = new AsposePdfEngine(Mock.Of<ILogger<AsposePdfEngine>>(), new ConfigurationBuilder().Build(), Mock.Of<Blocks.Genesis.IVault>());
 
         using var pdf = await engine.ConvertHtmlToPdfAsync(
             $"<p>Body</p><img src=\"{internalService.Url}body.png\">",

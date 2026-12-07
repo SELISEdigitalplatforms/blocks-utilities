@@ -11,6 +11,8 @@
 // Sweeps every live subscription in the tenant. Running it again is a no-op once all are owned.
 //
 // Usage (DbConnectionString comes from BlocksRootDb.Tenants, keyed by TenantId):
+//   If DbConnectionString starts with "enc:" it is encrypted at rest (Genesis 4.6.9+): connect with the cluster admin
+//   Mongo login instead and add --eval "db = db.getSiblingDB('<DBName>')" before the script.
 //   mongosh "<tenant DbConnectionString>" scripts/repair-stored-card-owner.js                          # dry run
 //   mongosh "<tenant DbConnectionString>" --eval "const DRY_RUN=false" scripts/repair-stored-card-owner.js
 //

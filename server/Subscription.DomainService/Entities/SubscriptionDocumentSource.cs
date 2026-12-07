@@ -66,6 +66,17 @@ public sealed class SubscriptionDocumentSource
     /// <summary>What identifies the change a credit note settles: a reservation, or a version.</summary>
     public string? SettlementReservationId { get; set; }
 
+    /// <summary>
+    /// The payment that paid a charge whose figures are frozen on <see cref="Amounts"/> rather than
+    /// read off that payment: a usage overage collected through an outstanding settlement, where the
+    /// payment may also cover other amounts. The document links it and is issued as paid.
+    /// </summary>
+    /// <remarks>
+    /// Deliberately not <see cref="PaymentDetailId"/>, which makes the issuer read every figure off
+    /// the payment.
+    /// </remarks>
+    public string? SettledByPaymentDetailId { get; set; }
+
     public FinancialDocumentType DocumentType { get; set; }
 
     public SubscriptionChargeKind ChargeKind { get; set; }

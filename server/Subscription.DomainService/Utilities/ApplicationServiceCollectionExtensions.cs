@@ -88,6 +88,9 @@ public static class ApplicationServiceCollectionExtensions
             ISubscriptionUsageInvoiceRepository,
             SubscriptionUsageInvoiceRepository>();
         services.AddSingleton<
+            ISubscriptionChargeLease,
+            SubscriptionChargeLease>();
+        services.AddSingleton<
             IUsagePeriodClosureRepository,
             UsagePeriodClosureRepository>();
         services.AddSingleton<

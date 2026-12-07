@@ -17,7 +17,7 @@ namespace XUnitTest.PdfGenerator
             var mockConfiguration = Mock.Of<IConfiguration>();
             _puppeteer = new PuppeteerSharpEngine(Mock.Of<ILogger<PuppeteerSharpEngine>>(), mockConfiguration);
             _pdfSharp = new PdfSharpCoreEngine(Mock.Of<ILogger<PdfSharpCoreEngine>>());
-            _aspose = new AsposePdfEngine(Mock.Of<ILogger<AsposePdfEngine>>(), mockConfiguration);
+            _aspose = new AsposePdfEngine(Mock.Of<ILogger<AsposePdfEngine>>(), mockConfiguration, Mock.Of<Blocks.Genesis.IVault>());
 
             _provider = new PdfEngineProvider(
                 _puppeteer,

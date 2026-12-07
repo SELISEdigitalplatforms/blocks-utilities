@@ -25,6 +25,7 @@ public sealed class SubscriptionUsageRatingProcessorTests
     private readonly Mock<IBillingAccountRepository> _billingAccounts = new();
     private readonly Mock<ISubscriptionBillingGateway> _gateway = new();
     private readonly Mock<IUsagePeriodClosureRepository> _closures = new();
+    private readonly Mock<ISubscriptionRenewalService> _renewals = new();
     private readonly ControlledTimeProvider _time =
         new(new DateTimeOffset(2026, 9, 1, 0, 30, 0, TimeSpan.Zero));
 
@@ -902,7 +903,7 @@ public sealed class SubscriptionUsageRatingProcessorTests
         _createdInvoice.TaxMode.Should().Be(TaxMode.Exclusive);
         _createdInvoice.NetAmountMinor.Should().Be(2_000);
         _createdInvoice.TaxAmountMinor.Should().Be(154);
-        _createdInvoice.TotalAmountMinor.Should().Be(2_154);
+        _createdInvoice.TotalAmountMinor.Should().Be(2_150, "21.54 is rounded to the nearest CHF 0.50 (spec 012)");
     }
 
     [Fact]
@@ -929,7 +930,7 @@ public sealed class SubscriptionUsageRatingProcessorTests
         _createdInvoice.AutomaticDiscountBasisPoints.Should().Be(800);
         _createdInvoice.NetAmountMinor.Should().Be(1_840);
         _createdInvoice.TaxAmountMinor.Should().Be(184);
-        _createdInvoice.TotalAmountMinor.Should().Be(2_024);
+        _createdInvoice.TotalAmountMinor.Should().Be(2_000, "20.24 is rounded to the nearest CHF 0.50 (spec 012)");
 
         // No band takes part in metered usage, so the invoice records the rate that applied and no
         // combination — rather than naming one it never used.
@@ -1099,38 +1100,91 @@ public sealed class SubscriptionUsageRatingProcessorTests
     }
 
     [Fact]
-    public async Task A_declined_charge_reschedules_short_of_the_attempt_ceiling()
+    public async Task A_declined_charge_hands_the_invoice_to_the_subscriptions_dunning()
     {
         _dueInvoices = [NewInvoice()];
-        _gateway
-            .Setup(gateway => gateway.ChargeAsync(
+        Decline();
+        Renewals(UsageChargeFailureOutcome.HandedOver);
+
+        await Processor().ChargeDueInvoicesAsync(TenantId, CancellationToken.None);
+
+        _renewals.Verify(
+            renewals => renewals.RecordUsageChargeFailureAsync(
+                It.Is<SubscriptionDetail>(subscription => subscription.ItemId == "sub-1"),
+                It.Is<SubscriptionUsageInvoice>(invoice => invoice.ItemId == "inv-1"),
+                true,
+                It.IsAny<CancellationToken>()),
+            Times.Once);
+        _usageInvoices.Verify(
+            repository => repository.TryMarkOutstandingAsync(
+                TenantId, "inv-1", "card_declined", It.IsAny<CancellationToken>()),
+            Times.Once);
+        _usageInvoices.Verify(
+            repository => repository.RescheduleAsync(
+                It.IsAny<string>(), It.IsAny<string>(), It.IsAny<int>(), It.IsAny<DateTime>(),
+                It.IsAny<string>(), It.IsAny<CancellationToken>()),
+            Times.Never,
+            "the overage no longer has retries of its own; dunning collects it");
+        _usageInvoices.Verify(
+            repository => repository.TryMarkAbandonedAsync(
+                It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()),
+            Times.Never);
+    }
+
+    [Fact]
+    public async Task No_payment_method_hands_over_without_calling_the_gateway()
+    {
+        _dueInvoices = [NewInvoice()];
+        _billingAccounts
+            .Setup(repository => repository.GetAsync(
+                TenantId, It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new BillingAccount { ProviderName = "STRIPE", DefaultPaymentMethodId = null });
+        Renewals(UsageChargeFailureOutcome.HandedOver);
+
+        await Processor().ChargeDueInvoicesAsync(TenantId, CancellationToken.None);
+
+        _gateway.Verify(
+            gateway => gateway.ChargeAsync(
                 It.IsAny<SubscriptionChargeRequest>(),
-                It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(SubscriptionOperationResult<string>.Failure(
-                PaymentFailureKind.ProviderRejected, "card_declined", "declined", "corr-1"));
+                It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()),
+            Times.Never);
+        _renewals.Verify(
+            renewals => renewals.RecordUsageChargeFailureAsync(
+                It.IsAny<SubscriptionDetail>(), It.IsAny<SubscriptionUsageInvoice>(), false,
+                It.IsAny<CancellationToken>()),
+            Times.Once);
+        _usageInvoices.Verify(
+            repository => repository.TryMarkOutstandingAsync(
+                TenantId, "inv-1", "no_payment_method", It.IsAny<CancellationToken>()),
+            Times.Once);
+    }
+
+    [Fact]
+    public async Task A_handover_that_did_not_stick_charges_again_later_on_a_fresh_key()
+    {
+        _dueInvoices = [NewInvoice(attemptCount: 1)];
+        Decline();
+        Renewals(UsageChargeFailureOutcome.Retry);
 
         await Processor().ChargeDueInvoicesAsync(TenantId, CancellationToken.None);
 
         _usageInvoices.Verify(
             repository => repository.RescheduleAsync(
-                TenantId, "inv-1", 1, It.IsAny<DateTime>(), "card_declined", It.IsAny<CancellationToken>()),
+                TenantId, "inv-1", 2, _time.GetUtcNow().UtcDateTime.AddHours(24), "card_declined",
+                It.IsAny<CancellationToken>()),
             Times.Once);
         _usageInvoices.Verify(
-            repository => repository.TryMarkAbandonedAsync(
-                TenantId, "inv-1", It.IsAny<CancellationToken>()),
+            repository => repository.TryMarkOutstandingAsync(
+                It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()),
             Times.Never);
     }
 
     [Fact]
-    public async Task A_decline_at_the_attempt_ceiling_abandons_and_emits_a_failure_event()
+    public async Task A_subscription_that_is_no_longer_live_abandons_and_emits_a_failure_event()
     {
-        _dueInvoices = [NewInvoice(attemptCount: 2)];
-        _gateway
-            .Setup(gateway => gateway.ChargeAsync(
-                It.IsAny<SubscriptionChargeRequest>(),
-                It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(SubscriptionOperationResult<string>.Failure(
-                PaymentFailureKind.ProviderRejected, "card_declined", "declined", "corr-1"));
+        _dueInvoices = [NewInvoice()];
+        Decline();
+        Renewals(UsageChargeFailureOutcome.NotCollectable);
 
         await Processor().ChargeDueInvoicesAsync(TenantId, CancellationToken.None);
 
@@ -1148,13 +1202,20 @@ public sealed class SubscriptionUsageRatingProcessorTests
     }
 
     [Fact]
-    public async Task No_payment_method_reschedules_without_calling_the_gateway()
+    public async Task An_invoice_already_in_the_settlement_is_never_charged_twice()
     {
         _dueInvoices = [NewInvoice()];
-        _billingAccounts
-            .Setup(repository => repository.GetAsync(
-                TenantId, It.IsAny<string>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new BillingAccount { ProviderName = "STRIPE", DefaultPaymentMethodId = null });
+        _subscriptions
+            .Setup(repository => repository.GetByIdAsync(
+                TenantId, "sub-1", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(() =>
+            {
+                var subscription = NewSubscription("sub-1");
+                subscription.Status = SubscriptionStatus.PastDue;
+                subscription.OutstandingSettlement = new OutstandingSettlement { UsageInvoiceIds = ["inv-1"] };
+
+                return subscription;
+            });
 
         await Processor().ChargeDueInvoicesAsync(TenantId, CancellationToken.None);
 
@@ -1162,17 +1223,16 @@ public sealed class SubscriptionUsageRatingProcessorTests
             gateway => gateway.ChargeAsync(
                 It.IsAny<SubscriptionChargeRequest>(),
                 It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()),
-            Times.Never);
+            Times.Never,
+            "a worker died after handing it over; charging it now would collect the overage twice");
         _usageInvoices.Verify(
-            repository => repository.RescheduleAsync(
-                TenantId, "inv-1", 1, It.IsAny<DateTime>(), "no_payment_method", It.IsAny<CancellationToken>()),
+            repository => repository.TryMarkOutstandingAsync(
+                TenantId, "inv-1", It.IsAny<string?>(), It.IsAny<CancellationToken>()),
             Times.Once);
+        _renewals.VerifyNoOtherCalls();
     }
 
-    [Fact]
-    public async Task A_failed_overage_charge_never_touches_the_subscription_status()
-    {
-        _dueInvoices = [NewInvoice(attemptCount: 2)];
+    private void Decline() =>
         _gateway
             .Setup(gateway => gateway.ChargeAsync(
                 It.IsAny<SubscriptionChargeRequest>(),
@@ -1180,14 +1240,12 @@ public sealed class SubscriptionUsageRatingProcessorTests
             .ReturnsAsync(SubscriptionOperationResult<string>.Failure(
                 PaymentFailureKind.ProviderRejected, "card_declined", "declined", "corr-1"));
 
-        await Processor().ChargeDueInvoicesAsync(TenantId, CancellationToken.None);
-
-        _subscriptions.Verify(
-            repository => repository.TryTransitionAsync(
-                It.IsAny<string>(), It.IsAny<string>(), It.IsAny<SubscriptionTransition>(),
-                It.IsAny<CancellationToken>()),
-            Times.Never);
-    }
+    private void Renewals(UsageChargeFailureOutcome outcome) =>
+        _renewals
+            .Setup(renewals => renewals.RecordUsageChargeFailureAsync(
+                It.IsAny<SubscriptionDetail>(), It.IsAny<SubscriptionUsageInvoice>(), It.IsAny<bool>(),
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(outcome);
 
     private static SubscriptionUsageInvoice NewInvoice(int attemptCount = 0) => new()
     {
@@ -1213,7 +1271,8 @@ public sealed class SubscriptionUsageRatingProcessorTests
         new OptionsStub(),
         NullLogger<SubscriptionUsageRatingProcessor>.Instance,
         _time,
-        closures: _closures.Object);
+        closures: _closures.Object,
+        renewals: _renewals.Object);
 
     private static SubscriptionDetail NewSubscription(string id) => new()
     {

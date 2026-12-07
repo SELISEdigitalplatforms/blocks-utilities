@@ -18,11 +18,13 @@ namespace Utility.DomainService.PdfGenerator.service
     {
         private readonly ILogger<AsposePdfEngine> _logger;
         private readonly IConfiguration _configuration;
+        private readonly Blocks.Genesis.IVault _vault;
 
-        public AsposePdfEngine(ILogger<AsposePdfEngine> logger, IConfiguration configuration)
+        public AsposePdfEngine(ILogger<AsposePdfEngine> logger, IConfiguration configuration, Blocks.Genesis.IVault vault)
         {
             _logger = logger;
             _configuration = configuration;
+            _vault = vault;
         }
 
         public async Task<Stream?> MergePdfsAsync(List<Stream> pdfStreams)
@@ -104,7 +106,7 @@ namespace Utility.DomainService.PdfGenerator.service
 
                 // Aspose is licensed per process and watermarks every page without one, so this has
                 // to happen before the first Document is constructed, not just before the save.
-                AsposeLicense.EnsureApplied(_configuration, _logger);
+                await AsposeLicense.EnsureAppliedAsync(_configuration, _vault, _logger).ConfigureAwait(false);
 
                 // HtmlLoadOptions lives under Aspose.Words.Loading; the unqualified
                 // Aspose.Words.HtmlLoadOptions this used was an alias that no longer exists.
