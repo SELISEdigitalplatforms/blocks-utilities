@@ -25,6 +25,16 @@ public sealed class CurrencyRoundingTests
     public void Other_currencies_are_charged_exactly(string? currency) =>
         CurrencyRounding.Payable(313_839, currency).Should().Be((313_839, 0));
 
+    [Theory]
+    [InlineData("CHF", 313_850)]
+    [InlineData("EUR", 313_839)]
+    public void Checkout_takes_the_frozen_opening_charge_rounded(string currency, long taken) =>
+        SubscriptionAmountCalculator.InitialChargeAmountMinor(new SubscriptionDetail
+        {
+            CurrencyCode = currency,
+            InitialChargeAmountMinor = 313_839
+        }).Should().Be(taken);
+
     [Fact]
     public void A_credit_is_never_rounded() =>
         CurrencyRounding.Payable(-1_234, "CHF").Should().Be((-1_234, 0));

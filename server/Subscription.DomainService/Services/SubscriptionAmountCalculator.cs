@@ -45,7 +45,11 @@ public static class SubscriptionAmountCalculator
             return 0;
         }
 
-        return subscription.InitialChargeAmountMinor ?? PeriodAmountMinor(subscription);
+        // Spec 012: what checkout takes is rounded to CHF 0.50. The frozen figure stays exact so the
+        // invoice can still recompose it and show the difference as rounding.
+        return CurrencyRounding.Payable(
+            subscription.InitialChargeAmountMinor ?? PeriodAmountMinor(subscription),
+            subscription.CurrencyCode).AmountMinor;
     }
 
     /// <summary>
