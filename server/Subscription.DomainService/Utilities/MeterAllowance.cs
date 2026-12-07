@@ -69,6 +69,30 @@ public static class MeterAllowance
         return marked.Count == 1 ? marked[0].Quantity : null;
     }
 
+    /// <summary>
+    /// The seats a window's allowance stands on: the counter's frozen seats once it is open, else
+    /// the seats it would open with. Null when the window is not per seat.
+    /// </summary>
+    public static long? WindowSeats(
+        SubscriptionDetail subscription,
+        PlanMeter meter,
+        SubscriptionUsageCounter? counter) =>
+        counter is null ? SeatsBehind(subscription, meter) : counter.SeatsSnapshot;
+
+    /// <summary>
+    /// "6 per seat × 2 seats" behind an allowance of 12, for display (spec 013 AC-13); nulls when
+    /// the allowance is not exactly that, such as a window carrying units forward or drawing
+    /// credits, which then shows its total alone.
+    /// </summary>
+    public static (decimal? PerSeat, long? Seats) Breakdown(PlanMeter meter, long? seats, decimal allowance)
+    {
+        ArgumentNullException.ThrowIfNull(meter);
+
+        return meter.IncludedPerSeat && seats is { } count && meter.IncludedQuantity * count == allowance
+            ? (meter.IncludedQuantity, count)
+            : (null, null);
+    }
+
     /// <summary>The plan's own amount for one window: per seat times the seats, or as authored.</summary>
     private static decimal PlanQuantity(SubscriptionDetail subscription, PlanMeter meter) =>
         meter.IncludedPerSeat && SeatsOf(subscription) is { } seats

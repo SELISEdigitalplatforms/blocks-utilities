@@ -956,6 +956,10 @@ public sealed class UsageProjectionPublisher : IUsageProjectionPublisher
         Overage = meter.Unlimited ? 0 : Math.Max(0, balance - allowance),
         OverageAllowed = meter.OverageAllowed,
         Unlimited = meter.Unlimited,
+        IncludedPerSeat = MeterAllowance.Breakdown(
+            meter, MeterAllowance.WindowSeats(subscription, meter, counter), allowance).PerSeat,
+        Seats = MeterAllowance.Breakdown(
+            meter, MeterAllowance.WindowSeats(subscription, meter, counter), allowance).Seats,
         CounterVersion = counterVersion,
         SubscriptionVersion = subscription.Version,
         SchemaVersion = SubscriptionUsageCurrent.CurrentSchemaVersion,

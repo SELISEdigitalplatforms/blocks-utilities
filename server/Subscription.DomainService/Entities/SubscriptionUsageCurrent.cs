@@ -172,6 +172,15 @@ public sealed class SubscriptionUsageCurrent
     public bool Unlimited { get; set; }
 
     /// <summary>
+    /// The per-seat amount behind <c>Included</c> when it is exactly that times <see cref="Seats"/>
+    /// (spec 013); null otherwise.
+    /// </summary>
+    public decimal? IncludedPerSeat { get; set; }
+
+    /// <summary>The seats behind <c>Included</c>; see <see cref="IncludedPerSeat"/>.</summary>
+    public long? Seats { get; set; }
+
+    /// <summary>
     /// The counter's <c>AppliedRecordCount</c> at the moment this was published.
     /// </summary>
     /// <remarks>

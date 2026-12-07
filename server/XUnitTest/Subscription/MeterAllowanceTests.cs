@@ -199,6 +199,30 @@ public sealed class MeterAllowanceTests
             .Should().Be(10);
     }
 
+    [Theory]
+    [InlineData(12, 6, 2L)]        // AC-13: 12 = 6 x 2 seats
+    [InlineData(15, null, null)]   // 3 carried forward on top: the total alone
+    public void The_breakdown_is_given_only_when_the_allowance_is_exactly_per_seat_times_seats(
+        decimal allowance, int? perSeat, long? seats)
+    {
+        var (shownPerSeat, shownSeats) = MeterAllowance.Breakdown(PerSeat(6), 2, allowance);
+
+        shownPerSeat.Should().Be(perSeat);
+        shownSeats.Should().Be(seats);
+    }
+
+    [Fact]
+    public void A_window_s_seats_are_its_frozen_seats_once_open()
+    {
+        var subscription = Seated(seats: 3);
+
+        MeterAllowance.WindowSeats(subscription, PerSeat(6), counter: null).Should().Be(3);
+        MeterAllowance.WindowSeats(subscription, PerSeat(6), new SubscriptionUsageCounter { SeatsSnapshot = 2 })
+            .Should().Be(2);
+        MeterAllowance.WindowSeats(subscription, PerSeat(6), new SubscriptionUsageCounter())
+            .Should().BeNull("a window frozen before the meter was per seat has no breakdown");
+    }
+
     private static SubscriptionDetail Seated(
         long seats,
         SubscriptionStatus status = SubscriptionStatus.Active)

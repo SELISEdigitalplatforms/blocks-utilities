@@ -41,5 +41,14 @@ public sealed class UsageInvoiceLine
     /// </remarks>
     public int? PlaceCount { get; set; }
 
+    /// <summary>
+    /// The per-seat amount behind <see cref="IncludedQuantity"/>, when it is exactly that amount
+    /// times <see cref="Seats"/> (spec 013); null otherwise and on lines rated before.
+    /// </summary>
+    public decimal? IncludedPerSeat { get; set; }
+
+    /// <summary>The seats behind <see cref="IncludedQuantity"/>; see <see cref="IncludedPerSeat"/>.</summary>
+    public long? Seats { get; set; }
+
     public long AmountMinor { get; set; }
 }
