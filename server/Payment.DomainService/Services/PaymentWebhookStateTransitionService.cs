@@ -45,6 +45,8 @@ public sealed class PaymentWebhookStateTransitionService : IPaymentWebhookStateT
         _logger = logger;
     }
 
+    private const string CheckoutSessionExpired = "checkout.session.expired";
+
     public async Task ApplyAsync(PaymentWebhookInbox webhook, CancellationToken cancellationToken)
     {
         using var scope = _logger.BeginScope(new Dictionary<string, object?>
@@ -102,13 +104,19 @@ public sealed class PaymentWebhookStateTransitionService : IPaymentWebhookStateT
 
                 return;
 
-            // A session that ended without being used. Only a card-setup session acts on it —
-            // the handler returns without writing anything for any other flow, which is what an
-            // abandoned checkout has always done.
+            // A session that ended without being used. A card-setup session is closed by its own
+            // handler, which leaves every other flow alone. An expired charge session is then
+            // recorded below as a refusal, exactly as the checkout reconciler records one it
+            // finds expired; without that the payment stays PROCESSING for good.
             case WebhookIntent.Cancelled:
                 await _setupTransitions.ApplyAsync(webhook, cancellationToken);
 
-                return;
+                if (!string.Equals(webhook.EventCode, CheckoutSessionExpired, StringComparison.Ordinal))
+                {
+                    return;
+                }
+
+                break;
 
             case WebhookIntent.AuthorizationExpired:
             case WebhookIntent.AuthorizationCancelled:
@@ -161,6 +169,22 @@ public sealed class PaymentWebhookStateTransitionService : IPaymentWebhookStateT
             "Webhook state transition payment loaded CurrentPaymentStatus={CurrentPaymentStatus} Currency={Currency}",
             PaymentLogValue.Label(payment.PaymentStatus),
             PaymentLogValue.Label(payment.CurrencyCode));
+
+        // Only a hosted checkout still waiting on its session is ended by that session expiring.
+        // A setup record was handled above; anything already decided keeps its outcome, because
+        // the authorisation write does not check the current status.
+        if (webhook.Intent == WebhookIntent.Cancelled &&
+            !(payment.PaymentFlow == PaymentFlows.HostedCheckout &&
+              payment.PaymentStatus == PaymentStatuses.Processing &&
+              payment.WebhookConfirmedAtUtc is null))
+        {
+            _logger.LogInformation(
+                "Webhook state transition skipped Reason=checkout_expiry_not_applicable PaymentFlow={PaymentFlow} CurrentPaymentStatus={CurrentPaymentStatus}",
+                PaymentLogValue.Label(payment.PaymentFlow),
+                PaymentLogValue.Label(payment.PaymentStatus));
+
+            return;
+        }
 
         // A declined attempt in a hosted session the shopper can still retry in. Only a hosted
         // checkout has such a session: an off-session charge's failure is its final answer. Once
