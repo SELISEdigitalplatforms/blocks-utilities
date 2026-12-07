@@ -82,7 +82,8 @@ Unchanged. Whoever may create or edit plans today may set the flag and the push 
 
 - **Seat increase waiting for payment:** the allowance is raised only when the increase is actually applied, at the same point the seat count changes, never at request time.
 - **Seat increase in the same window twice:** each applied increase raises the snapshot by its own added seats. The result is the same as the window opening with the final seat count.
-- **Seat increase raced with usage recording:** the snapshot raise is one atomic update on the counter (`$inc` on `LimitSnapshot`). It never overwrites `Balance`.
+- **Seat increase raced with usage recording, or retried:** see Amendment 1. The raise is a compare-and-set on the seat count the window was frozen with, so running it twice changes nothing. It never overwrites `Balance`.
+- **Raise lost after the seats were applied** (crash between the two writes): the next usage recording or entitlement read for that window sees the frozen seat count is below the subscription's and makes the same raise.
 - **Seat decrease scheduled, then renewal:** the new window opens with the reduced seat count. Nothing in the old window changes.
 - **Plan change to another plan:** the new plan's own setting applies from the change, which re-anchors the window as today.
 - **Carry-forward after a seat increase:** what carries out of a window is computed from that window's raised snapshot, capped by `CarryForwardCap × seats` of the window it carries into.
@@ -119,6 +120,27 @@ Unchanged. Whoever may create or edit plans today may set the flag and the push 
 - **AC-13** Given a per-seat meter with 2 seats, when an invoice or usage view shows the included amount, then it reads "12 included (6 × 2 seats)".
 - **AC-14** Given a per-seat subscription, when the meter terms are read, then `IncludedPerSeat` is true and `IncludedTotal` equals `IncludedQuantity × seats`; plan responses carry `IncludedPerSeat`.
 - **AC-15** Given a stored plan and subscription written before this spec, when they are read, then `IncludedPerSeat` is false and every allowance is the same as before.
+
+## Amendment 1 (2026-12-08, planning): how the raise is made safe
+
+**Problem.** The approved text raised a running window with `$inc` on `LimitSnapshot`. A paid increase is applied by `PromoteAsync`, which the recovery sweep can also run, and a raise retried after a timeout would add the seats twice. An increment also cannot tell a window that opened before the meter was per seat, which must not be raised (decision 5), from one that should be.
+
+**Design.**
+- `SubscriptionUsageCounter.SeatsSnapshot` (`long?`): the seat count the window's allowance was frozen with. It is written together with `LimitSnapshot` when the window opens, and only on a per-seat meter. It is null on every other counter and on every counter written before this.
+- Raise for a seat increase to `newSeats`: only where `SeatsSnapshot` is not null and below `newSeats`. One conditional update, filtered on `SeatsSnapshot == old` and an open window: `LimitSnapshot += IncludedQuantity × (newSeats − old)`, `SeatsSnapshot = newSeats`, and `NotifiedThresholds` set to the ones still crossed at the new allowance (the trial-conversion rule). A retry finds `SeatsSnapshot == newSeats` and does nothing.
+- A window opened before the flag reached the subscription has `SeatsSnapshot` null, so it is never raised. That is decision 5 enforced by the data, not by a date check.
+- Called right after the seat change is applied (`ApplyFreeIncreaseAsync`, `PromoteAsync`). It is also checked when usage is recorded or an entitlement is read, so a raise lost to a crash is repaired the next time the window is used.
+
+## Plan
+
+One PR per step, each to `dev`, each with tests at the service seams. Every step leaves `dev` working: the flag does nothing until step 2, and nothing sets it except the API from step 1.
+
+1. **Model, validation and API shapes.** `PlanMeter.IncludedPerSeat`; `PlanMeterRequest`; the catalogue copy and subscription snapshot carry it (`PlanCatalogueService`, `SubscriptionSnapshotBuilder`); the four validator rules in `PlanDefinitionRequestValidator`; `PlanResponse` and `MeterTermsResponse.IncludedPerSeat`. Covers AC-10, AC-15, and the plan-response part of AC-14.
+2. **Allowance.** `MeterAllowance.Base` multiplies by the seat quantity (the `CountsMembers` item) outside a trial; the carry-forward cap multiplies too; the counter is opened with `SeatsSnapshot`; `MeterTermsResponse.IncludedTotal`. Covers AC-1, AC-2, AC-7, AC-8, AC-9 and the rest of AC-14.
+3. **Seat increase raises the running window** (Amendment 1). The usage repository's conditional raise; one helper called from `ApplyFreeIncreaseAsync` and `PromoteAsync`; the repair check on recording and entitlement read; a usage projection refresh after a raise. Covers AC-3, AC-4, AC-5, AC-6.
+4. **Push to existing subscribers.** `UpdatePlanRequest.ApplyIncludedPerSeatToExistingSubscribers`; a `PlanIncludedPerSeatPropagation` work type and handler, modelled on `PlanCreditTermsPropagationWorkHandler`; the timeline entry `IncludedPerSeatApplied`. Covers AC-11 and AC-12.
+5. **Display, server side.** Invoice usage lines and the usage read model show "12 included (6 × 2 seats)". Covers AC-13 for invoices.
+6. **Console client.** Plan builder: the per-seat switch on a meter (hidden or disabled where the validator would refuse it) and "Also apply to existing subscribers" on save; usage views show the breakdown. Covers AC-13 for screens.
 
 ## Deferred Decisions
 
