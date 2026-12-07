@@ -253,6 +253,9 @@ public sealed class SubscriptionPreviewNextChargeResponse
     /// <summary>Null when the price carries no tax at all.</summary>
     public SubscriptionPreviewTaxResponse? Tax { get; init; }
 
+    /// <summary>Spec 012: what rounding this charge to CHF 0.50 added or took off.</summary>
+    public long RoundingAdjustmentMinor { get; init; }
+
     public long TotalMinor { get; init; }
 }
 
