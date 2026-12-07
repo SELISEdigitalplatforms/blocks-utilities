@@ -34,7 +34,7 @@ public sealed class SubscriptionBillingProfile
     public string LegalName { get; set; } = string.Empty;
 
     /// <summary>
-    /// The short number every document names the customer by, e.g. <c>AML-LA-00042</c>. Allocated
+    /// The short number every document names the customer by, e.g. <c>AML-LF-00042</c>. Allocated
     /// once, on the first document issued to the organization, and never changed afterwards: it
     /// is the one identifier a customer quotes back, and a plan change must not rename them.
     /// </summary>
