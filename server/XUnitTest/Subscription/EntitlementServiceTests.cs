@@ -367,6 +367,61 @@ public sealed class EntitlementServiceTests
     }
 
     [Fact]
+    public async Task A_per_seat_entitlement_reports_the_included_amount_times_the_seats()
+    {
+        MakePerSeat(seats: 2);
+        _balance = 5;
+
+        var entitlement = (await Service().GetAsync(false, null, "corr-1", CancellationToken.None))
+            .Value!.Entitlements.Single();
+
+        entitlement.Limit.Should().Be(12, "6 per seat with 2 seats; spec 013 AC-1");
+        entitlement.Remaining.Should().Be(7);
+    }
+
+    [Fact]
+    public async Task A_window_frozen_before_the_meter_became_per_seat_keeps_its_figure()
+    {
+        MakePerSeat(seats: 2);
+        _usage
+            .Setup(repository => repository.GetCounterAsync(
+                TenantId, It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new SubscriptionUsageCounter { Balance = 1, LimitSnapshot = 6 });
+
+        var entitlement = (await Service().GetAsync(false, null, "corr-1", CancellationToken.None))
+            .Value!.Entitlements.Single();
+
+        entitlement.Limit.Should().Be(6, "the push reaches existing subscribers from their next window (decision 5)");
+    }
+
+    [Fact]
+    public async Task A_trial_grant_on_a_per_seat_meter_stays_fixed()
+    {
+        MakePerSeat(seats: 5);
+        _subscription!.Status = SubscriptionStatus.Trialing;
+        _subscription.Trial = new TrialTerms
+        {
+            StartsAtUtc = DateTime.UtcNow,
+            EndsAtUtc = DateTime.UtcNow.AddDays(14),
+            Grants = [new TrialMeterGrant { MeterKey = "screening", IncludedQuantity = 3 }]
+        };
+
+        var entitlement = (await Service().GetAsync(false, null, "corr-1", CancellationToken.None))
+            .Value!.Entitlements.Single();
+
+        entitlement.Limit.Should().Be(3, "spec 013 decision 4");
+    }
+
+    private void MakePerSeat(long seats)
+    {
+        _subscription!.QuantityItems[0].Quantity = seats;
+        _subscription.QuantityItems[0].CountsMembers = true;
+        _subscription.Plan.Meters[0].IncludedQuantity = 6;
+        _subscription.Plan.Meters[0].IncludedPerSeat = true;
+        _subscription.Plan.Entitlements[0].Limit = 6;
+    }
+
+    [Fact]
     public async Task An_unknown_key_says_it_is_not_on_the_plan()
     {
         var result = await Service().GetAsync(
