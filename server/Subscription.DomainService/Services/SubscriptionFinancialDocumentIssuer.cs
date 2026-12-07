@@ -1585,6 +1585,10 @@ public sealed partial class SubscriptionFinancialDocumentIssuer : ISubscriptionF
             TaxMode = SubscriptionTaxPresentation.Describe(subscription.Price),
             TaxAmountMinor = charge.TaxAmountMinor,
             CreditAppliedMinor = charge.CreditConsumedMinor,
+            RoundingAdjustmentMinor = CurrencyRounding.AdjustmentBetween(
+                charge.AmountMinor,
+                charge.NetAmountMinor + charge.TaxAmountMinor - charge.CreditConsumedMinor,
+                subscription.CurrencyCode),
             TotalMinor = charge.AmountMinor,
             AutomaticDiscountBasisPoints = automaticRate,
             QuantityDiscountBasisPoints = quantityRate,

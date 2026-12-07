@@ -902,7 +902,7 @@ public sealed class SubscriptionUsageRatingProcessorTests
         _createdInvoice.TaxMode.Should().Be(TaxMode.Exclusive);
         _createdInvoice.NetAmountMinor.Should().Be(2_000);
         _createdInvoice.TaxAmountMinor.Should().Be(154);
-        _createdInvoice.TotalAmountMinor.Should().Be(2_154);
+        _createdInvoice.TotalAmountMinor.Should().Be(2_150, "21.54 is rounded to the nearest CHF 0.50 (spec 012)");
     }
 
     [Fact]
@@ -929,7 +929,7 @@ public sealed class SubscriptionUsageRatingProcessorTests
         _createdInvoice.AutomaticDiscountBasisPoints.Should().Be(800);
         _createdInvoice.NetAmountMinor.Should().Be(1_840);
         _createdInvoice.TaxAmountMinor.Should().Be(184);
-        _createdInvoice.TotalAmountMinor.Should().Be(2_024);
+        _createdInvoice.TotalAmountMinor.Should().Be(2_000, "20.24 is rounded to the nearest CHF 0.50 (spec 012)");
 
         // No band takes part in metered usage, so the invoice records the rate that applied and no
         // combination — rather than naming one it never used.

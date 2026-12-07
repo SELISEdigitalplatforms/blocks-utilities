@@ -540,6 +540,25 @@ public sealed class StripeInvoiceBillingGatewayTests
     }
 
     [Fact]
+    public async Task A_chf_charge_rounded_to_half_a_franc_gets_its_own_rounding_line()
+    {
+        // Spec 012: 82.64 + 6.36 - 38.80 credit is 50.20, charged as 50.00. Without a rounding line
+        // the lines would owe 50.20 and the breakdown would have to be dropped.
+        var request = Taxed();
+        request.AmountMinor = 5_000;
+        request.CreditConsumedMinor = 3_880;
+
+        await Gateway().ChargeAsync(request, "key-1", "corr-1", CancellationToken.None);
+
+        _invoices.Verify(client => client.CreateInvoiceItemAsync(
+            It.IsAny<PaymentProvider>(), "cus_123", "in_1", 8_264, "CHF",
+            It.IsAny<string>(), "key-1:item", It.IsAny<CancellationToken>()), Times.Once);
+        _invoices.Verify(client => client.CreateInvoiceItemAsync(
+            It.IsAny<PaymentProvider>(), "cus_123", "in_1", -20, "CHF",
+            "Rounding", "key-1:rounding-item", It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
     public async Task A_tax_line_stripe_refuses_abandons_the_invoice_rather_than_undercharging()
     {
         // Finalizing with the subtotal alone would owe less than the renewal charges, which the

@@ -700,7 +700,8 @@ public sealed class SubscriptionUsageRatingProcessor : ISubscriptionUsageRatingP
             return InvoiceReadiness.Deferred;
         }
 
-        var total = charge.TotalMinor;
+        // Spec 012: the amount to pay is rounded to CHF 0.50; net and tax stay exact.
+        var total = CurrencyRounding.Payable(charge.TotalMinor, subscription.CurrencyCode).AmountMinor;
         var now = _time.GetUtcNow().UtcDateTime;
 
         var owed = total > 0;
@@ -922,6 +923,10 @@ public sealed class SubscriptionUsageRatingProcessor : ISubscriptionUsageRatingP
                 TaxRateBasisPoints = invoice.TaxRateBasisPoints,
                 TaxMode = invoice.TaxMode?.ToString(),
                 TaxAmountMinor = invoice.TaxAmountMinor,
+                RoundingAdjustmentMinor = CurrencyRounding.AdjustmentBetween(
+                    invoice.TotalAmountMinor,
+                    invoice.NetAmountMinor + invoice.TaxAmountMinor,
+                    invoice.CurrencyCode),
                 TotalMinor = invoice.TotalAmountMinor,
                 AutomaticDiscountBasisPoints = invoice.AutomaticDiscountBasisPoints
             },

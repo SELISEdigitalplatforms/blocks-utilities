@@ -119,12 +119,27 @@ public sealed class CalendarAnnualBoundaryTests
     public async Task The_boundary_charges_what_was_quoted_not_what_the_price_now_says()
     {
         var subscription = InStub(prepaid: false);
-        subscription.PendingAnnualPeriod!.AmountMinor = 999_999;
+        subscription.PendingAnnualPeriod!.AmountMinor = 999_950;
         subscription.Price.UnitAmountMinor = 5_000_000;
 
         await Service().RenewAsync(subscription, CancellationToken.None);
 
-        _charge!.AmountMinor.Should().Be(999_999);
+        _charge!.AmountMinor.Should().Be(999_950);
+    }
+
+    [Fact]
+    public async Task A_chf_year_is_charged_rounded_to_half_a_franc_with_its_net_and_tax_unchanged()
+    {
+        // Spec 012: a year quoted before the release is charged under the rule in force when it is
+        // charged; net and tax stay as quoted so the invoice shows the rounding on its own row.
+        var subscription = InStub(prepaid: false);
+        subscription.PendingAnnualPeriod!.AmountMinor = 999_999;
+
+        await Service().RenewAsync(subscription, CancellationToken.None);
+
+        _charge!.AmountMinor.Should().Be(1_000_000);
+        _charge.NetAmountMinor.Should().Be(subscription.PendingAnnualPeriod.NetAmountMinor);
+        _charge.TaxAmountMinor.Should().Be(subscription.PendingAnnualPeriod.TaxAmountMinor);
     }
 
     [Fact]
