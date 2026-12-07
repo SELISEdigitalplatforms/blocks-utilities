@@ -84,14 +84,52 @@ public sealed class FinancialDocumentNumberAllocator : IFinancialDocumentNumberA
     private const string CustomerCounterId = "CUS";
 
     /// <summary>
-    /// <c>AML-LA-00042</c>: the merchant's first three letters, the industry the plan family names
-    /// in two letters, then the sequence in five digits. Five, so a growing customer base does not
-    /// outgrow the padding; the sequence is shared by every family, so it stays unique without the
-    /// family being part of the count.
+    /// <c>AML-LF-00042</c>: the merchant's first three letters, the industry the plan family names
+    /// as a fixed two-letter code, then the sequence in five digits. The sequence is shared by every
+    /// industry, so it stays unique without the industry being part of the count.
     /// </summary>
     public static string CustomerNumber(string? merchantName, string? planFamily, long sequence) =>
-        $"{Letters(merchantName, 3, "CUS")}-{Letters(planFamily, 2, "GE")}-" +
+        $"{Letters(merchantName, 3, "CUS")}-{IndustryCode(planFamily)}-" +
         sequence.ToString("D5", CultureInfo.InvariantCulture);
+
+    // The agreed industry codes (#854). Matched on a word stem, so "Law Firms", "lawyers" and
+    // "law-firm" all read LF; a family typed as the two-letter code itself is used as it is.
+    private static readonly (string Stem, string Code)[] Industries =
+    [
+        ("law", "LF"),
+        ("fiduc", "FD"),
+        ("notar", "NT"),
+        ("consult", "CO"),
+        ("financ", "FI"),
+        ("intermediar", "FI"),
+        ("realestate", "RE"),
+        ("immobil", "RE"),
+    ];
+
+    private static readonly string[] Codes = ["LF", "FD", "NT", "CO", "FI", "RE", "OT"];
+
+    /// <summary>The two-letter industry code of a plan family; <c>OT</c> (Others) when none matches.</summary>
+    public static string IndustryCode(string? planFamily)
+    {
+        var letters = new string((planFamily ?? string.Empty).Where(char.IsLetter).ToArray())
+            .ToLowerInvariant();
+        var upper = letters.ToUpperInvariant();
+
+        if (Codes.Contains(upper))
+        {
+            return upper;
+        }
+
+        foreach (var (stem, code) in Industries)
+        {
+            if (letters.StartsWith(stem, StringComparison.Ordinal))
+            {
+                return code;
+            }
+        }
+
+        return "OT";
+    }
 
     /// <summary>The first letters, upper-cased, skipping digits, spaces and punctuation.</summary>
     private static string Letters(string? text, int count, string fallback)
