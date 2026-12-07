@@ -1205,6 +1205,7 @@ public sealed class SubscriptionRenewalService : ISubscriptionRenewalService
 
                     resnapshotted |= await _usage.TryResnapshotAllowanceAsync(
                         subscription.TenantId, counterId, allowance, retainedThresholds,
+                        MeterAllowance.SeatsBehind(subscription, meter),
                         cancellationToken);
                 }
             }

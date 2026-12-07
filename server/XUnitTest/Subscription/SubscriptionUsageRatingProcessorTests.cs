@@ -155,6 +155,34 @@ public sealed class SubscriptionUsageRatingProcessorTests
         screening.PlaceCount.Should().BeNull("the organization's own allowance is one pool");
     }
 
+    [Fact]
+    public async Task A_per_seat_overage_line_records_the_seats_behind_its_allowance()
+    {
+        // Spec 013: 500 per seat on 2 seats is 1,000; 1,200 used.
+        var subscription = NewSubscription("sub-1");
+        subscription.QuantityItems =
+        [
+            new SubscriptionQuantityItem { ItemKey = "seat", UnitLabel = "seat", Quantity = 2, CountsMembers = true }
+        ];
+        subscription.Plan.Meters[0].IncludedPerSeat = true;
+        _due = [subscription];
+        var counter = NewCounter("screening", 1_200);
+        counter.LimitSnapshot = 1_000;
+        counter.SeatsSnapshot = 2;
+        _usage
+            .Setup(repository => repository.ListCountersAsync(
+                TenantId, "sub-1", It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync([counter]);
+
+        await Processor().CloseDuePeriodsAsync(TenantId, CancellationToken.None);
+
+        var line = _createdInvoice!.Lines.Single(candidate => candidate.MeterKey == "screening");
+        line.IncludedQuantity.Should().Be(1_000);
+        line.OverageQuantity.Should().Be(200);
+        line.IncludedPerSeat.Should().Be(500);
+        line.Seats.Should().Be(2);
+    }
+
     /// <summary>Spec 010: counted, never priced; the ordinary meter beside it is rated as before.</summary>
     [Fact]
     public async Task An_unlimited_meter_produces_no_line_however_much_was_used()

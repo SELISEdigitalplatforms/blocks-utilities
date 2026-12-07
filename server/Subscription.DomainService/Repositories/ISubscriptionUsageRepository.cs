@@ -215,7 +215,35 @@ public interface ISubscriptionUsageRepository
         string counterId,
         decimal allowance,
         IReadOnlyList<int> retainedThresholds,
+        long? seatsSnapshot,
         CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Raises an open per-seat window for a seat increase (spec 013, Amendment 1), returning the
+    /// counter after the raise, or null when nothing matched.
+    /// </summary>
+    /// <remarks>
+    /// Filtered on <c>SeatsSnapshot == expectedSeats</c> and an open window, so a retry, the
+    /// recovery sweep or a concurrent raise that already moved the seats matches nothing. Adds
+    /// <paramref name="addedAllowance"/> rather than writing a total, so nothing else written to the
+    /// snapshot in between is lost; removes only the named thresholds, like
+    /// <see cref="TryClearThresholdsAsync"/>.
+    /// </remarks>
+    Task<SubscriptionUsageCounter?> TryRaiseSeatsAsync(
+        string tenantId,
+        string counterId,
+        long expectedSeats,
+        long newSeats,
+        decimal addedAllowance,
+        IReadOnlyList<int> clearedThresholds,
+        CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Opens a window with nothing recorded in it, freezing <c>seed.LimitSnapshot</c>; does nothing
+    /// when the window is already open. Unlike <see cref="ApplyDeltaAsync"/> it counts no record, so
+    /// the ledger repair sweep still agrees with it.
+    /// </summary>
+    Task OpenWindowAsync(SubscriptionUsageCounter seed, CancellationToken cancellationToken);
 
     Task<IReadOnlyList<SubscriptionUsageRecord>> ListRecordsAsync(
         string tenantId,

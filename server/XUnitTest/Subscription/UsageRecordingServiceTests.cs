@@ -156,6 +156,39 @@ public sealed class UsageRecordingServiceTests
     }
 
     [Fact]
+    public async Task A_per_seat_window_opens_with_the_total_and_the_seats_it_was_frozen_with()
+    {
+        _subscription.QuantityItems =
+        [
+            new SubscriptionQuantityItem { ItemKey = "seat", UnitLabel = "seat", Quantity = 3, CountsMembers = true }
+        ];
+        _subscription.Plan.Meters[0].IncludedPerSeat = true;
+
+        var result = await Service().RecordAsync(NewRequest("usage-1"), "corr-1", CancellationToken.None);
+
+        result.Value!.Remaining.Should().Be(1_499, "500 per seat with 3 seats, one used");
+        _usage.Verify(
+            repository => repository.ApplyDeltaAsync(
+                It.Is<SubscriptionUsageCounter>(seed => seed.LimitSnapshot == 1_500 && seed.SeatsSnapshot == 3),
+                It.IsAny<decimal>(),
+                It.IsAny<CancellationToken>()),
+            Times.Once);
+    }
+
+    [Fact]
+    public async Task A_window_that_is_not_per_seat_records_no_seats()
+    {
+        await Service().RecordAsync(NewRequest("usage-1"), "corr-1", CancellationToken.None);
+
+        _usage.Verify(
+            repository => repository.ApplyDeltaAsync(
+                It.Is<SubscriptionUsageCounter>(seed => seed.SeatsSnapshot == null),
+                It.IsAny<decimal>(),
+                It.IsAny<CancellationToken>()),
+            Times.Once);
+    }
+
+    [Fact]
     public async Task The_ledger_is_written_before_the_counter()
     {
         await Service().RecordAsync(NewRequest("usage-1"), "corr-1", CancellationToken.None);
@@ -465,6 +498,32 @@ public sealed class UsageRecordingServiceTests
 
         result.Value!.Included.Should().Be(25,
             "a trial that hands out the full monthly quota is an open invitation");
+    }
+
+    [Fact]
+    public async Task Current_usage_shows_how_a_per_seat_allowance_was_reached()
+    {
+        // Spec 013 AC-13: 500 per seat, frozen at 3 seats.
+        _subscription.QuantityItems =
+        [
+            new SubscriptionQuantityItem { ItemKey = "seat", UnitLabel = "seat", Quantity = 3, CountsMembers = true }
+        ];
+        _subscription.Plan.Meters[0].IncludedPerSeat = true;
+        _usage
+            .Setup(repository => repository.GetCountersAsync(
+                TenantId, It.IsAny<IReadOnlyCollection<string>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((string _, IReadOnlyCollection<string> ids, CancellationToken _) =>
+                ids.ToDictionary(
+                    id => id,
+                    id => new SubscriptionUsageCounter { ItemId = id, Balance = 7, LimitSnapshot = 1_500, SeatsSnapshot = 3 },
+                    StringComparer.Ordinal));
+
+        var result = await Service().GetCurrentUsageAsync(null, "corr-1", CancellationToken.None);
+
+        var screening = result.Value!.Single(item => item.MeterKey == "screening" && item.UserId == string.Empty);
+        screening.Included.Should().Be(1_500);
+        screening.IncludedPerSeat.Should().Be(500);
+        screening.Seats.Should().Be(3);
     }
 
     [Fact]

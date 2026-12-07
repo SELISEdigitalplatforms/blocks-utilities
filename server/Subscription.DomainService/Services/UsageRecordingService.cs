@@ -24,6 +24,7 @@ namespace Subscription.DomainService.Services;
 public sealed class UsageRecordingService : IUsageRecordingService
 {
     private readonly CreditLedger? _credits;
+    private readonly IPerSeatAllowanceRaiser? _seatRaiser;
     private readonly ISubscriptionRepository _subscriptions;
     private readonly ISubscriberSubscriptionResolver? _resolver;
     private readonly ISubscriptionUsageRepository _usage;
@@ -62,9 +63,12 @@ public sealed class UsageRecordingService : IUsageRecordingService
         ISubscriberSubscriptionResolver? resolver = null,
         // Optional like the two above. Without it no recording spends credits, which is exactly
         // how every meter behaved before credits existed.
-        CreditLedger? credits = null)
+        CreditLedger? credits = null,
+        // Optional; without it a raise lost after a seat increase is not caught up here (spec 013).
+        IPerSeatAllowanceRaiser? seatRaiser = null)
     {
         _credits = credits;
+        _seatRaiser = seatRaiser;
         _subscriptions = subscriptions;
         _resolver = resolver;
         _usage = usage;
@@ -958,7 +962,9 @@ public sealed class UsageRecordingService : IUsageRecordingService
                 purchasedConsumed: counter?.PurchasedConsumed ?? 0,
                 purchasedRemaining: await LiveCreditsAsync(subscription, meter, seat, cancellationToken).ConfigureAwait(false),
                 organizationCreditsConsumed: counter?.OrganizationCreditsConsumed ?? 0,
-                organizationCreditsRemaining: await OrganizationCreditsAsync(context, meter.MeterKey, cancellationToken).ConfigureAwait(false)));
+                organizationCreditsRemaining: await OrganizationCreditsAsync(context, meter.MeterKey, cancellationToken).ConfigureAwait(false),
+                // A place on a user-wise plan is never per seat.
+                seats: seat is null ? MeterAllowance.WindowSeats(subscription, meter, counter) : null));
         }
 
         return SubscriptionOperationResult<List<UsageResponse>>.Success(responses, correlationId);
@@ -1023,6 +1029,8 @@ public sealed class UsageRecordingService : IUsageRecordingService
                     PeriodStartUtc = document.PeriodStartUtc,
                     PeriodEndUtc = document.PeriodEndUtc,
                     Included = document.Included,
+                    IncludedPerSeat = document.IncludedPerSeat,
+                    Seats = document.Seats,
                     Used = document.Used,
                     Remaining = document.Remaining,
                     Overage = document.Overage,
@@ -1303,6 +1311,13 @@ public sealed class UsageRecordingService : IUsageRecordingService
                 SeedFor(context, subscription, seat, meter, period, opening),
                 request.Quantity,
                 write).ConfigureAwait(false);
+
+            // A seat increase whose raise was lost is caught up before this use is judged, so it is
+            // measured against the seats actually bought (spec 013, Amendment 1).
+            if (_seatRaiser is not null)
+            {
+                counter = await _seatRaiser.CatchUpAsync(subscription, meter, counter, write).ConfigureAwait(false);
+            }
 
             // The window's own snapshot, not the figure just computed: it was frozen when the
             // window opened, so a carried-forward allowance cannot shift mid-window because the
@@ -2278,6 +2293,9 @@ public sealed class UsageRecordingService : IUsageRecordingService
             // Captured when the period opens so a mid-period plan edit cannot re-fire thresholds
             // that have already been reported.
             LimitSnapshot = allowance,
+            // Only on the subscription's own window: a seat's counter on a user-wise plan is never
+            // per seat (refused by the validator), so this is null there anyway.
+            SeatsSnapshot = MeterAllowance.SeatsBehind(subscription, meter),
             PeriodStartUtc = period.StartUtc,
             PeriodEndUtc = period.EndUtc,
             ExpiresAtUtc = meter.ResetPolicy == MeterResetPolicy.Never
@@ -2321,8 +2339,11 @@ public sealed class UsageRecordingService : IUsageRecordingService
         decimal purchasedConsumed = 0,
         decimal? purchasedRemaining = null,
         decimal organizationCreditsConsumed = 0,
-        decimal? organizationCreditsRemaining = null) => new()
+        decimal? organizationCreditsRemaining = null,
+        long? seats = null) => new()
         {
+            IncludedPerSeat = MeterAllowance.Breakdown(meter, seats, allowance).PerSeat,
+            Seats = MeterAllowance.Breakdown(meter, seats, allowance).Seats,
             PurchasedConsumed = purchasedConsumed,
             PurchasedRemaining = purchasedRemaining,
             OrganizationCreditsConsumed = organizationCreditsConsumed,
