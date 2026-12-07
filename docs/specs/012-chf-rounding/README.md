@@ -99,7 +99,7 @@ One PR per step, each to `dev`:
 
 ## Edge Cases & Failure Modes
 
-- **Account credit.** A credit balance that is not a multiple of 0.05 leaves a payable amount that is not one either. Rounding after credit handles it.
+- **Account credit.** A credit balance that is not a multiple of 0.50 leaves a payable amount that is not one either. Rounding after credit handles it.
 - **Combined charges.** A stub plus its year is two charges combined. Round once on the combined amount, not on each half.
 - **Refunds and credit notes.** A refund of a rounded charge refunds the rounded amount. A partial refund computed from line values needs its own rounding or it will not match.
 - **Zero.** A charge that rounds to 0.00 is not sent to the provider. A charge under 0.25 rounds to 0.00 and is treated as nothing due.
