@@ -366,6 +366,38 @@ describe("SubscribeDialog", () => {
     expect(subscribe).not.toHaveBeenCalled();
   });
 
+  it("shows a CHF rounding line above the total when the amount due was rounded", async () => {
+    previewSubscription.mockResolvedValue({
+      ...quote,
+      totalDueNowMinor: 9_000,
+      roundingAdjustmentMinor: 100,
+    });
+
+    renderDialog();
+    click(/^Preview$/);
+
+    await waitFor(() => {
+      expect(screen.getByTestId("subscribe-quote")).toBeInTheDocument();
+    });
+
+    const text = screen.getByTestId("subscribe-quote").textContent ?? "";
+    expect(text).toContain("Rounding");
+    expect(text.indexOf("Rounding")).toBeLessThan(text.lastIndexOf("90.00"));
+  });
+
+  it("shows no rounding line when nothing was rounded", async () => {
+    previewSubscription.mockResolvedValue(quote);
+
+    renderDialog();
+    click(/^Preview$/);
+
+    await waitFor(() => {
+      expect(screen.getByTestId("subscribe-quote")).toBeInTheDocument();
+    });
+
+    expect(screen.getByTestId("subscribe-quote").textContent).not.toContain("Rounding");
+  });
+
   it("discards the quote when the quantity is edited after previewing", async () => {
     previewSubscription.mockResolvedValue(quote);
 

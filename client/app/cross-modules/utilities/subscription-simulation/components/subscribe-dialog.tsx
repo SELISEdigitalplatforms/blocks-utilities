@@ -390,6 +390,7 @@ export const SubscribeDialog = ({
                 tax={quote.tax}
                 totalLabel={t("SUBSCRIBE_DIALOG.TOTAL_DUE_NOW")}
                 totalMinor={quote.totalDueNowMinor}
+                roundingMinor={quote.roundingAdjustmentMinor}
               />
 
               {quote.nextCharge.prorated ? (
@@ -405,6 +406,7 @@ export const SubscribeDialog = ({
                     tax={quote.nextCharge.tax}
                     totalLabel={t("SUBSCRIBE_DIALOG.TOTAL")}
                     totalMinor={quote.nextCharge.totalMinor}
+                    roundingMinor={quote.nextCharge.roundingAdjustmentMinor}
                   />
                   <p className="mt-1 text-xs text-muted-foreground">
                     {t("SUBSCRIBE_DIALOG.DAYS_THE_TRIAL_ENDS_MID", { coveredDays: (quote.nextCharge.coveredDays) ?? "", totalDays: (quote.nextCharge.totalDays) ?? "" })}</p>
@@ -428,6 +430,7 @@ export const SubscribeDialog = ({
                     tax={recurring.tax}
                     totalLabel={t("SUBSCRIBE_DIALOG.TOTAL")}
                     totalMinor={recurring.totalMinor}
+                    roundingMinor={recurring.roundingAdjustmentMinor}
                   />
                 </div>
               ) : null}
