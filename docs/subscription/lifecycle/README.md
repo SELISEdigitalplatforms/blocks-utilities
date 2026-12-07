@@ -193,8 +193,9 @@ Fee clock    ─── renews, charges, can decline into dunning
 Usage clock  ─── resets allowances, rates overage, charges separately
 ```
 
-They are genuinely independent: **a declined overage charge never changes the subscription's status,
-and a declined renewal never touches the allowance.**
+They run independently, with one link: **a declined overage charge makes the subscription `PastDue`**
+(spec 009 Amendment 1) and is collected by the fee clock's dunning, so it can happen mid fee
+period. A declined renewal never touches the allowance.
 
 ### The fee clock
 
@@ -227,7 +228,7 @@ At the close of each usage period, the balance is priced against the plan snapsh
 > ### Test 4.1 — the clocks are independent
 > Yearly plan, monthly allowance. Advance one month.
 > → No invoice; allowance reset; new period key. Now force an overage charge to decline.
-> → Usage invoice abandoned after its retries; subscription still `Active`.
+> → Usage invoice `Outstanding`; subscription `PastDue`; `Unpaid` after the dunning attempts.
 
 ---
 

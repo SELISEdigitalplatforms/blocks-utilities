@@ -73,9 +73,12 @@ public sealed class SubscriptionRenewalProcessor : ISubscriptionRenewalProcessor
             }
 
             // A lost compare-and-set inside RenewAsync (another worker got there first) is not
-            // an error here — its outcome stands, and this pass simply moves on.
-            await _renewals.RenewAsync(subscription, cancellationToken);
-            renewed++;
+            // an error here — its outcome stands, and this pass simply moves on. A held charge
+            // lease likewise: the subscription is still due, so the next pass picks it up.
+            if (await _renewals.RenewAsync(subscription, cancellationToken))
+            {
+                renewed++;
+            }
         }
 
         return renewed;

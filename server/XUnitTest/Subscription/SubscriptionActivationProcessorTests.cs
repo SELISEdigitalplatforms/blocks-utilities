@@ -717,6 +717,33 @@ public sealed class SubscriptionActivationProcessorTests
     }
 
     /// <summary>
+    /// Nothing else ever retries an Unpaid subscription, so a recovery that could not run because
+    /// another run was charging must leave the link for the sweep (spec 009 Amendment 2).
+    /// </summary>
+    [Fact]
+    public async Task A_recovery_blocked_by_a_charge_lease_leaves_the_link_pending()
+    {
+        GivenDueLink(SubscriptionPaymentPurpose.PaymentMethodSetup);
+        GivenPayment(PaymentStatuses.Authorized, webhookConfirmed: true);
+        GivenSavedCard();
+        GivenSubscription(subscription => subscription.Status = SubscriptionStatus.Unpaid);
+        _renewals
+            .Setup(service => service.RecoverAsync(It.IsAny<SubscriptionDetail>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(false);
+
+        var settled = await Processor().ProcessDueAsync(TenantId, CancellationToken.None);
+
+        settled.Should().Be(0);
+        _links.Verify(
+            repository => repository.TrySettleAsync(
+                It.IsAny<string>(),
+                It.IsAny<string>(),
+                SubscriptionPaymentLinkState.Applied,
+                It.IsAny<CancellationToken>()),
+            Times.Never);
+    }
+
+    /// <summary>
     /// A card confirmed for a Trialing subscription never triggers a charge.
     /// </summary>
     /// <remarks>
@@ -1091,7 +1118,17 @@ public sealed class SubscriptionActivationProcessorTests
         _transition!.NewStatus.Should().Be(SubscriptionStatus.IncompleteExpired);
     }
 
-    private readonly Mock<ISubscriptionRenewalService> _renewals = new();
+    private readonly Mock<ISubscriptionRenewalService> _renewals = RenewalsThatRun();
+
+    private static Mock<ISubscriptionRenewalService> RenewalsThatRun()
+    {
+        var renewals = new Mock<ISubscriptionRenewalService>();
+        renewals
+            .Setup(service => service.RecoverAsync(It.IsAny<SubscriptionDetail>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(true);
+
+        return renewals;
+    }
 
     private readonly Mock<ISubscriptionAuditTrail> _audit = new();
 

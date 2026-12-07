@@ -25,7 +25,17 @@ public sealed class RenewalWorkHandlerTests
 
     private readonly Mock<ISubscriptionRenewalProcessor> _sweep = new();
     private readonly Mock<ISubscriptionRepository> _subscriptions = new();
-    private readonly Mock<ISubscriptionRenewalService> _renewals = new();
+    private readonly Mock<ISubscriptionRenewalService> _renewals = RenewalsThatRun();
+
+    private static Mock<ISubscriptionRenewalService> RenewalsThatRun()
+    {
+        var renewals = new Mock<ISubscriptionRenewalService>();
+        renewals
+            .Setup(service => service.RenewAsync(It.IsAny<SubscriptionDetail>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(true);
+
+        return renewals;
+    }
     private readonly ControlledTimeProvider _time =
         new(new DateTimeOffset(2026, 9, 2, 6, 0, 0, TimeSpan.Zero));
 
@@ -64,6 +74,19 @@ public sealed class RenewalWorkHandlerTests
         _sweep.Verify(
             sweep => sweep.ProcessDueAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()),
             Times.Never);
+    }
+
+    [Fact]
+    public async Task A_held_charge_lease_is_retried()
+    {
+        _renewals
+            .Setup(service => service.RenewAsync(It.IsAny<SubscriptionDetail>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(false);
+
+        var outcome = await Handler().ExecuteAsync(Work(), default);
+
+        outcome.Result.Should().Be(SubscriptionWorkResult.Retry);
+        outcome.ErrorCode.Should().Be("charge_lease_held");
     }
 
     [Fact]

@@ -213,7 +213,7 @@ public sealed class SubscriptionOptions
 
     /// <summary>
     /// Renewal attempts, including the first decline, before a subscription moves to
-    /// <c>Unpaid</c>. Retrying beyond this is treated as certain to fail again rather than
+    /// <c>Unpaid</c>. Outstanding settlements, overage included, use the same budget. Retrying beyond this is treated as certain to fail again rather than
     /// eventually succeeding.
     /// </summary>
     public int DunningMaxAttempts { get; set; } = 4;
@@ -249,15 +249,6 @@ public sealed class SubscriptionOptions
     public int UsageClaimRecoveryTimeoutSeconds { get; set; } = 300;
 
     public int UsageClaimRecoveryBatchSize { get; set; } = 50;
-
-    /// <summary>
-    /// Overage-charge attempts, including the first decline, before an invoice is abandoned.
-    /// Independent of <see cref="DunningMaxAttempts"/>: a failed overage charge never affects
-    /// the subscription itself, so it is free to have its own, more relaxed cadence.
-    /// </summary>
-    public int UsageRatingMaxAttempts { get; set; } = 3;
-
-    public int UsageRatingRetryHours { get; set; } = 24;
 
     public int OutboxBatchSize { get; set; } = 50;
     public int OutboxLeaseSeconds { get; set; } = 30;

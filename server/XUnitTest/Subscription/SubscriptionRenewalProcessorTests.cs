@@ -24,7 +24,8 @@ public sealed class SubscriptionRenewalProcessorTests
 
     private IReadOnlyList<SubscriptionDetail> _due = [];
 
-    public SubscriptionRenewalProcessorTests() =>
+    public SubscriptionRenewalProcessorTests()
+    {
         _subscriptions
             .Setup(repository => repository.ListDueForRenewalAsync(
                 TenantId,
@@ -32,6 +33,13 @@ public sealed class SubscriptionRenewalProcessorTests
                 It.IsAny<int>(),
                 It.IsAny<CancellationToken>()))
             .ReturnsAsync(() => _due);
+
+        _renewals
+            .Setup(renewals => renewals.RenewAsync(
+                It.IsAny<SubscriptionDetail>(),
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(true);
+    }
 
     [Fact]
     public async Task Every_due_subscription_is_handed_to_the_renewal_service()
@@ -128,15 +136,24 @@ public sealed class SubscriptionRenewalProcessorTests
     {
         _due = [NewSubscription("sub-1")];
 
-        _renewals
-            .Setup(renewals => renewals.RenewAsync(
-                It.IsAny<SubscriptionDetail>(),
-                It.IsAny<CancellationToken>()))
-            .Returns(Task.CompletedTask);
-
         var processed = await Processor().ProcessDueAsync(TenantId, CancellationToken.None);
 
         processed.Should().Be(1, "the sweep counts what it attempted, not what changed");
+    }
+
+    [Fact]
+    public async Task A_held_charge_lease_is_skipped_for_the_next_pass()
+    {
+        _due = [NewSubscription("sub-1"), NewSubscription("sub-2")];
+        _renewals
+            .Setup(renewals => renewals.RenewAsync(
+                It.Is<SubscriptionDetail>(subscription => subscription.ItemId == "sub-1"),
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(false);
+
+        var processed = await Processor().ProcessDueAsync(TenantId, CancellationToken.None);
+
+        processed.Should().Be(1, "another run is charging sub-1; it is still due next pass");
     }
 
     private SubscriptionRenewalProcessor Processor(int batchSize = 50) => new(
