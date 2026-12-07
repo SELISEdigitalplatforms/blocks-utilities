@@ -8,7 +8,6 @@ using Sms.DomainService.Utilities;
 using Utility.DomainService.MagicLink.Utilities;
 using Utility.DomainService.Messaging;
 using Utility.DomainService.PdfGenerator.Tooling;
-using Utility.DomainService.PdfGenerator.service;
 using Utility.DomainService.PdfGenerator.Utilities;
 using Utility.DomainService.PdfIngestion.Utilities;
 using Utility.DomainService.PdfHashSigning.Utilities;
@@ -47,7 +46,6 @@ SearchableIdLogSink.Install();
 // Key rings are resolved per tenant and organization on first use, not loaded here: at
 // startup the service does not yet know which organizations exist.
 var paymentVault = Vault.GetCloudVault(vaultType);
-var asposeLicenseConfiguration = await AsposeLicense.ReadFromVaultAsync(paymentVault);
 
 await CreateHostBuilder(args).Build().RunAsync();
 
@@ -61,7 +59,6 @@ IHostBuilder CreateHostBuilder(string[] args) =>
             // key as the Api) so values such as RootTenantId,
             // AuthenticationTokenEndpoint and PdfToolPath are read from the DB.
             builder.AddKeyValueConfiguration(secret, "blocks-secret-utilities");
-            builder.AddInMemoryCollection(asposeLicenseConfiguration);
         })
         .ConfigureServices((context, services) =>
         {

@@ -1,85 +1,105 @@
 using Blocks.Genesis;
 using FluentAssertions;
-using Moq;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging.Abstractions;
+using Moq;
 using Utility.DomainService.PdfGenerator.service;
 
 namespace XUnitTest.PdfGenerator
 {
-    public class AsposeLicenseTests
+    // The licence state is process-wide, so these tests must not run alongside each other or
+    // alongside anything else that converts through Aspose.
+    [CollectionDefinition(Name, DisableParallelization = true)]
+    public class AsposeLicenseCollection
     {
-        [Fact]
-        public void EnsureApplied_WithNoLicenceAvailable_DoesNotThrow()
-        {
-            // CI has no licence file and no Aspose:* configuration. A missing licence must degrade
-            // to watermarked output rather than taking the process down, otherwise a licence that
-            // expires overnight stops the worker instead of just marking its output.
-            var act = () => AsposeLicense.EnsureApplied(new ConfigurationBuilder().Build(), NullLogger.Instance);
+        public const string Name = "AsposeLicense";
+    }
 
-            act.Should().NotThrow();
+    [Collection(AsposeLicenseCollection.Name)]
+    public sealed class AsposeLicenseTests : IDisposable
+    {
+        // Captured per instance: a static initializer may run lazily, after a test changed the value.
+        private readonly TimeSpan _defaultRetryInterval = AsposeLicense.RetryInterval;
+        private static readonly IConfiguration NoConfiguration = new ConfigurationBuilder().Build();
+
+        public AsposeLicenseTests() => AsposeLicense.Reset();
+
+        public void Dispose()
+        {
+            AsposeLicense.RetryInterval = _defaultRetryInterval;
+            AsposeLicense.Reset();
         }
 
         [Fact]
-        public void EnsureApplied_WithGarbageBase64_DoesNotThrow()
+        public async Task EnsureAppliedAsync_WithNoLicenceAvailable_DoesNotThrow()
         {
-            var configuration = new ConfigurationBuilder()
-                .AddInMemoryCollection(new Dictionary<string, string?>
-                {
-                    ["Aspose:LicenseBase64"] = "this-is-not-base64!!"
-                })
-                .Build();
+            // CI has no licence anywhere. A missing licence must degrade to watermarked output
+            // rather than taking the process down.
+            var act = () => AsposeLicense.EnsureAppliedAsync(NoConfiguration, VaultReturning(), NullLogger.Instance);
 
-            var act = () => AsposeLicense.EnsureApplied(configuration, NullLogger.Instance);
-
-            act.Should().NotThrow();
+            await act.Should().NotThrowAsync();
+            AsposeLicense.IsLicensed.Should().BeFalse();
         }
 
         [Fact]
-        public void EnsureApplied_IsIdempotent()
+        public async Task EnsureAppliedAsync_WithGarbageBase64InVault_DoesNotThrow()
         {
-            var configuration = new ConfigurationBuilder().Build();
+            var vault = VaultReturning(new() { [AsposeLicense.VaultSecretName] = "this-is-not-base64!!" });
 
-            AsposeLicense.EnsureApplied(configuration, NullLogger.Instance);
-            var afterFirst = AsposeLicense.IsLicensed;
+            var act = () => AsposeLicense.EnsureAppliedAsync(NoConfiguration, vault, NullLogger.Instance);
 
-            AsposeLicense.EnsureApplied(configuration, NullLogger.Instance);
-
-            // Every conversion calls this, so repeated calls must be free and must not flip the
-            // result — Aspose's own licence state is process-global and applying twice is wasteful.
-            AsposeLicense.IsLicensed.Should().Be(afterFirst);
+            await act.Should().NotThrowAsync();
+            AsposeLicense.IsLicensed.Should().BeFalse();
         }
 
         [Fact]
-        public async Task ReadFromVaultAsync_WithSecret_ReturnsLicenceBase64Configuration()
+        public async Task EnsureAppliedAsync_WhenVaultThrows_DoesNotThrow()
+        {
+            // A vault that is unreachable or not configured (local runs) must not fail the conversion.
+            var vault = new Mock<IVault>();
+            vault.Setup(v => v.ProcessSecretsAsync(It.IsAny<List<string>>()))
+                .ThrowsAsync(new InvalidOperationException("KeyVaultUrl missing"));
+
+            var act = () => AsposeLicense.EnsureAppliedAsync(NoConfiguration, vault.Object, NullLogger.Instance);
+
+            await act.Should().NotThrowAsync();
+        }
+
+        [Fact]
+        public async Task EnsureAppliedAsync_WhileUnlicensed_AsksVaultOnlyOnceWithinRetryInterval()
+        {
+            // Dev and stg have no licence in their vault; asking on every conversion would be a
+            // Key Vault round trip (and an error log) per document.
+            var vault = Mock.Get(VaultReturning());
+
+            await AsposeLicense.EnsureAppliedAsync(NoConfiguration, vault.Object, NullLogger.Instance);
+            await AsposeLicense.EnsureAppliedAsync(NoConfiguration, vault.Object, NullLogger.Instance);
+
+            vault.Verify(
+                v => v.ProcessSecretsAsync(It.Is<List<string>>(keys => keys.Contains(AsposeLicense.VaultSecretName))),
+                Times.Once);
+        }
+
+        [Fact]
+        public async Task EnsureAppliedAsync_WhileUnlicensed_AsksVaultAgainAfterRetryInterval()
+        {
+            // The Genesis vault reports a transient failure as "no secret", so an unlicensed result
+            // must be retried, or a vault blip at the first conversion would watermark until restart.
+            AsposeLicense.RetryInterval = TimeSpan.Zero;
+            var vault = Mock.Get(VaultReturning());
+
+            await AsposeLicense.EnsureAppliedAsync(NoConfiguration, vault.Object, NullLogger.Instance);
+            await AsposeLicense.EnsureAppliedAsync(NoConfiguration, vault.Object, NullLogger.Instance);
+
+            vault.Verify(v => v.ProcessSecretsAsync(It.IsAny<List<string>>()), Times.Exactly(2));
+        }
+
+        private static IVault VaultReturning(Dictionary<string, string>? secrets = null)
         {
             var vault = new Mock<IVault>();
             vault.Setup(v => v.ProcessSecretsAsync(It.IsAny<List<string>>()))
-                .ReturnsAsync(new Dictionary<string, string> { [AsposeLicense.VaultSecretName] = "bGljZW5jZQ==" });
-
-            var result = await AsposeLicense.ReadFromVaultAsync(vault.Object);
-
-            result.Should().ContainSingle().Which.Should().Be(new KeyValuePair<string, string?>("Aspose:LicenseBase64", "bGljZW5jZQ=="));
-        }
-
-        [Fact]
-        public async Task ReadFromVaultAsync_WithoutSecret_ReturnsNothing()
-        {
-            // Dev and stg have no licence in their vault: the env and file fallbacks must stay in play.
-            var vault = new Mock<IVault>();
-            vault.Setup(v => v.ProcessSecretsAsync(It.IsAny<List<string>>())).ReturnsAsync(new Dictionary<string, string>());
-
-            (await AsposeLicense.ReadFromVaultAsync(vault.Object)).Should().BeEmpty();
-        }
-
-        [Fact]
-        public async Task ReadFromVaultAsync_WhenVaultThrows_ReturnsNothing()
-        {
-            // A vault that is unreachable or not configured (local runs) must not stop the host starting.
-            var vault = new Mock<IVault>();
-            vault.Setup(v => v.ProcessSecretsAsync(It.IsAny<List<string>>())).ThrowsAsync(new InvalidOperationException("KeyVaultUrl missing"));
-
-            (await AsposeLicense.ReadFromVaultAsync(vault.Object)).Should().BeEmpty();
+                .ReturnsAsync(secrets ?? new Dictionary<string, string>());
+            return vault.Object;
         }
     }
 }
