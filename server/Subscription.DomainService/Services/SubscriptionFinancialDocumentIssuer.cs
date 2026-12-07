@@ -1468,6 +1468,10 @@ public sealed partial class SubscriptionFinancialDocumentIssuer : ISubscriptionF
 
             var tax = payment.SubscriptionTaxAmountMinor ?? 0;
             var credit = payment.SubscriptionCreditAmountMinor ?? 0;
+            var exact = net + tax - credit;
+            var rounding = _currency.TryConvert(payment.PreciseAmount, payment.CurrencyCode, out var paid)
+                ? CurrencyRounding.AdjustmentBetween(paid, exact, payment.CurrencyCode)
+                : 0;
 
             return (new FinancialDocumentAmounts
             {
@@ -1480,7 +1484,8 @@ public sealed partial class SubscriptionFinancialDocumentIssuer : ISubscriptionF
                 TaxMode = payment.SubscriptionTaxMode,
                 TaxAmountMinor = tax,
                 CreditAppliedMinor = credit,
-                TotalMinor = net + tax - credit,
+                RoundingAdjustmentMinor = rounding,
+                TotalMinor = exact + rounding,
                 AutomaticDiscountBasisPoints = payment.SubscriptionAutomaticDiscountBasisPoints,
                 QuantityDiscountBasisPoints = payment.SubscriptionQuantityDiscountBasisPoints,
                 DiscountCombination = payment.SubscriptionDiscountCombination,
@@ -1732,7 +1737,11 @@ public sealed partial class SubscriptionFinancialDocumentIssuer : ISubscriptionF
         }
 
         return SettlementAmountsOf(
-            total, settlement, payment.SubscriptionTaxRateBasisPoints, payment.SubscriptionTaxMode);
+            total,
+            settlement,
+            payment.SubscriptionTaxRateBasisPoints,
+            payment.SubscriptionTaxMode,
+            payment.CurrencyCode);
     }
 
     /// <summary>
@@ -1756,14 +1765,16 @@ public sealed partial class SubscriptionFinancialDocumentIssuer : ISubscriptionF
             chargeMinor,
             settlement,
             subscription.Price.TaxRateBasisPoints,
-            SubscriptionTaxPresentation.Describe(subscription.Price));
+            SubscriptionTaxPresentation.Describe(subscription.Price),
+            subscription.CurrencyCode);
     }
 
     private static FinancialDocumentAmounts SettlementAmountsOf(
         long total,
         SubscriptionSettlementBreakdown settlement,
         int? taxRateBasisPoints,
-        string? taxMode)
+        string? taxMode,
+        string? currencyCode)
     {
         var credit = settlement.CreditConsumedMinor;
 
@@ -1794,6 +1805,13 @@ public sealed partial class SubscriptionFinancialDocumentIssuer : ISubscriptionF
         var netWeight = Math.Max(0, netDelta);
         var taxWeight = Math.Max(0, taxDelta);
 
+        // Spec 012: the weights add up to the exact charge plus credit, so a paid total rounded to
+        // CHF 0.50 differs from them by the rounding alone. It is taken off before the split so it is
+        // shown on its own row rather than folded into net and VAT.
+        var rounding = CurrencyRounding.AdjustmentBetween(
+            total, netWeight + taxWeight - credit, currencyCode);
+        total -= rounding;
+
         long net;
         long tax;
         if (netWeight + taxWeight > 0)
@@ -1818,7 +1836,8 @@ public sealed partial class SubscriptionFinancialDocumentIssuer : ISubscriptionF
             TaxMode = taxMode,
             TaxAmountMinor = tax,
             CreditAppliedMinor = credit,
-            TotalMinor = total
+            RoundingAdjustmentMinor = rounding,
+            TotalMinor = total + rounding
         };
     }
 
@@ -1896,6 +1915,7 @@ public sealed partial class SubscriptionFinancialDocumentIssuer : ISubscriptionF
                 TaxMode = original.TaxMode,
                 TaxAmountMinor = original.TaxAmountMinor,
                 CreditAppliedMinor = original.CreditAppliedMinor,
+                RoundingAdjustmentMinor = original.RoundingAdjustmentMinor,
                 TotalMinor = original.TotalMinor,
                 AutomaticDiscountBasisPoints = original.AutomaticDiscountBasisPoints,
                 QuantityDiscountBasisPoints = original.QuantityDiscountBasisPoints,
