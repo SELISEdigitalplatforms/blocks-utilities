@@ -1,6 +1,6 @@
 # Spec 004: OneDrive / SharePoint Drive Integration
 
-**Status:** Approved (2026-10-26), amended 2026-10-26: secrets read from Blocks Secrets by id at runtime, tenant domain fields confirmed
+**Status:** Approved (2026-10-26), amended 2026-10-26: secrets read from Blocks Secrets by id at runtime, tenant domain fields confirmed; Amendment 1 (proposed 2026-12-08): secrets found by name in each project
 **Date:** 2026-10-26
 **Reference implementation studied:** `l3-net-generic-dms/src/DriveIntegrations` (origin/main @ c562910)
 
@@ -310,3 +310,116 @@ and the response says so via a `sortApplied: false` flag.
 ## Open Questions
 
 None.
+
+## Amendment 1: find the drive secrets by name in each project
+
+**Status:** Proposed (2026-12-08). Replaces the "by id" part of the 2026-10-26 amendment.
+
+### Problem
+
+The drive's two secrets are named by id in configuration: `Drive:ClientSecretSecretId` and
+`Drive:TokenEncryptionKeySecretId`. Blocks Secrets keeps secrets per project, and an id exists only
+in the project where the secret was created. dev, stg and prod configuration all carry the ids of
+the secrets created in the Signature **dev** project, so every other project fails.
+
+Seen on prod, 2026-12-07 17:49:58 UTC, Signature OS project, Utilities API:
+
+```
+Reading the drive "token encryption key" from Blocks Secrets failed SecretId="f88144637c7043a39bc8aaf667e2eafd"
+Blocks.Secrets.SecretNotFoundException: Secret 'f88144637c7043a39bc8aaf667e2eafd' was not found.
+```
+
+`POST connections` then answers 503 `drive_not_configured`. The client secret
+(`2cb49399…`) has the same problem; it is only read at the callback, so it has not failed yet.
+
+The geolocation provider key had the same problem and was fixed by finding the secret by name
+(commit `d004004d`). This amendment applies the same approach to the drive.
+
+### Decisions
+
+1. **Each project keeps its own two secrets under fixed names**, found by name at runtime:
+   - `drive-client-secret`: the Entra client secret of the platform app (`Drive:ClientId`). The
+     value is the same in every project, because there is one Entra app.
+   - `drive-token-encryption-key`: 32 random bytes, base64. **Generated separately for each
+     project**, so one project's stored refresh tokens cannot be opened with another project's key.
+2. **The names are settings with those defaults**: `Drive:ClientSecretName` and
+   `Drive:TokenEncryptionKeyName`. No appsettings file needs to set them.
+3. **`Drive:ClientSecretSecretId` and `Drive:TokenEncryptionKeySecretId` are removed** from
+   `DriveOptions` and from every appsettings file (Api: base, Development, dev, stg, prod; Worker:
+   base). There is no fallback to ids: one way of finding the secrets, not two.
+4. **Lookup**, the same as geolocation's `FindSecretIdByNameAsync`:
+   - `ISecretService.FindAsync` with `Search = <name>`, `Status = Active`, page size 20, in the
+     calling project.
+   - Keep only an exact name match, case-insensitive. The search also matches parts of names and
+     descriptions, so `drive-client-secret-old` does not count.
+   - Several exact matches: the most recently updated one wins.
+   - Then `GetValueAsync(id)` for the value.
+5. **Which project is "the calling project"** does not change: the project from `x-blocks-key` on
+   API calls, and the project recorded in the OAuth state during the callback.
+6. **Caching** does not change: the value, or its absence, is cached per project and name for
+   `SecretCacheSeconds` (300). Creating or rotating a secret is picked up within 5 minutes without
+   a restart.
+7. **"Configured" means**: `Drive:ClientId` and `Drive:RedirectUrl` are set, and both secrets are
+   found by name with a value. `EntraOAuthClient.IsConfigured` stops checking
+   `ClientSecretSecretId`.
+8. **Logs** name what was looked for, so a typo in the console can be told apart from a missing
+   secret:
+   - Not found: warning `Drive {What} not found in Blocks Secrets Name={Name}`.
+   - Found but empty: warning, with `Name` and `SecretId`.
+   - The read throws: error, with `Name` and the exception.
+
+   Values are never logged (AC-29 still holds).
+
+### What changes for each project
+
+Setting up the drive for a project (dev, stg, prod, or another app) becomes: create two secrets
+with the names above in that project in the Blocks OS console. No ids are copied into
+configuration, and no deploy is needed.
+
+### Rollout
+
+Order matters, because the new code no longer reads the old ids:
+
+1. In the Blocks OS console, create `drive-client-secret` and `drive-token-encryption-key` in the
+   Signature OS project for **dev, stg and prod**.
+   - dev: give the two new secrets the **same values** as the secrets with the old ids, so refresh
+     tokens already stored on dev can still be opened. Then the old-id secrets can be deleted.
+   - stg and prod: no connection exists yet (connect has always failed there), so the key is new.
+2. Deploy the code to dev, then stg, then main.
+3. Separately: the Entra app must list
+   `https://stg-utilities.blocksdevelopers.com/drive/connections/callback` and
+   `https://utilities.seliseblocks.com/drive/connections/callback` as redirect URIs.
+
+### Changes to this spec
+
+- **Scope, In:** the refresh-token bullet reads "a key held in Blocks Secrets under the name
+  `drive-token-encryption-key`" instead of "named by `Drive:TokenEncryptionKeySecretId`".
+- **Integrations, Blocks Secrets:** found by name in the calling project, as in decision 4,
+  instead of "their ids go in configuration".
+- **Integrations, appsettings `Drive` section:** remove `ClientSecretSecretId` and
+  `TokenEncryptionKeySecretId`; add `ClientSecretName` and `TokenEncryptionKeyName` (both with
+  defaults).
+- **Integrations, AES-GCM:** keyed from the Blocks secret named `drive-token-encryption-key`.
+- **Edge cases:** "Entra config missing from Blocks Secrets" means a secret with the configured
+  name is not found in the calling project, or has no value.
+
+### Acceptance criteria
+
+AC-31 is replaced by AC-31a to AC-31d. The others are unchanged.
+
+- AC-31a Given a project with active secrets named `drive-client-secret` and
+  `drive-token-encryption-key`, when `POST connections`, then the secrets are found by name in that
+  project and the response is the authorize URL (as AC-1). No secret id appears in configuration.
+- AC-31b Given a project where either secret is missing or empty, or `Drive:ClientId` or
+  `Drive:RedirectUrl` is missing, when `POST connections`, then 503 `drive_not_configured` and a
+  warning log naming what was looked for.
+- AC-31c Given secrets named `drive-client-secret-old` and `Drive-Client-Secret`, when the client
+  secret is looked up, then only `Drive-Client-Secret` counts; given two exact matches, then the
+  more recently updated one is used.
+- AC-31d Given the secret is created after a failed lookup, when `POST connections` is called again
+  after `SecretCacheSeconds`, then it succeeds without a restart.
+
+### Open questions
+
+- Are `drive-client-secret` and `drive-token-encryption-key` the names we want? They become the
+  agreement between the code and the console for every project.
