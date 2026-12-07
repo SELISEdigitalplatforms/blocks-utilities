@@ -386,7 +386,7 @@ public sealed class CalendarAnnualChargeTimingTests
             ItemId = "price-yearly",
             TenantId = TenantId,
             PlanId = "plan-2",
-            CurrencyCode = "CHF",
+            CurrencyCode = "EUR",
             UnitAmountMinor = MonthlyMinor,
             Interval = BillingInterval.Month,
             IntervalCount = 1,
@@ -428,7 +428,7 @@ public sealed class CalendarAnnualChargeTimingTests
             {
                 TenantId = TenantId,
                 Code = terms.Code,
-                CurrencyCode = "CHF",
+                CurrencyCode = "EUR",
                 Terms = terms,
                 Campaign = campaign ?? new CampaignTerms()
             });
@@ -452,7 +452,7 @@ public sealed class CalendarAnnualChargeTimingTests
         ItemId = "price-yearly",
         TenantId = TenantId,
         PlanId = "plan-2",
-        CurrencyCode = "CHF",
+        CurrencyCode = "EUR",
         UnitAmountMinor = AnnualMinor,
         Interval = BillingInterval.Year,
         IntervalCount = 1,

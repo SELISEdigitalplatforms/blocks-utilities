@@ -178,11 +178,11 @@ public sealed class CalendarAlignedAutomaticDiscountTests
         var subscription = new SubscriptionDetail
         {
             ItemId = "sub-1",
-            CurrencyCode = "CHF",
+            CurrencyCode = "EUR",
             Plan = Plan(bandBasisPoints: 0),
             Price = new PriceSnapshot
             {
-                CurrencyCode = "CHF",
+                CurrencyCode = "EUR",
                 UnitAmountMinor = 8_900,
                 Interval = BillingInterval.Month,
                 IntervalCount = 1
@@ -194,7 +194,7 @@ public sealed class CalendarAlignedAutomaticDiscountTests
 
         var target = new PriceSnapshot
         {
-            CurrencyCode = "CHF",
+            CurrencyCode = "EUR",
             UnitAmountMinor = 40_000,
             Interval = BillingInterval.Month,
             IntervalCount = 1,
@@ -235,7 +235,7 @@ public sealed class CalendarAlignedAutomaticDiscountTests
         var subscription = new SubscriptionDetail
         {
             ItemId = "sub-1",
-            CurrencyCode = "CHF",
+            CurrencyCode = "EUR",
             Plan = plan ?? Plan(bandBasisPoints: 0),
             Price = price,
             QuantityItems = quantities ?? [],
@@ -270,7 +270,7 @@ public sealed class CalendarAlignedAutomaticDiscountTests
         int? automaticBasisPoints,
         AutomaticDiscountCombination? combination = null) => new()
     {
-        CurrencyCode = "CHF",
+        CurrencyCode = "EUR",
         UnitAmountMinor = 8_900,
         Interval = BillingInterval.Month,
         IntervalCount = 1,

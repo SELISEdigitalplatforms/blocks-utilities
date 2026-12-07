@@ -133,10 +133,10 @@ public sealed class UsageChargePreviewParityTests
         TenantId = TenantId,
         OrganizationId = OrganizationId,
         Status = SubscriptionStatus.Active,
-        CurrencyCode = "CHF",
+        CurrencyCode = "EUR",
         Price = new PriceSnapshot
         {
-            CurrencyCode = "CHF",
+            CurrencyCode = "EUR",
             AutomaticDiscountBasisPoints = 800,
             TaxRateBasisPoints = 770,
             TaxMode = TaxMode.Exclusive
@@ -165,7 +165,7 @@ public sealed class UsageChargePreviewParityTests
                     [
                         new MeterRateTable
                         {
-                            CurrencyCode = "CHF",
+                            CurrencyCode = "EUR",
                             Tiers = [new MeterTier { UpToQuantity = null, UnitAmountMinor = 10 }]
                         }
                     ]
@@ -309,7 +309,7 @@ public sealed class UsageChargePreviewParityTests
         // The buggy computation — `IncludedQuantity` straight off the plan, ignoring the trial
         // grant — would have billed 300 − 150 = 150 units. Documented here as the wrong answer
         // this fix removes, not as behaviour under test.
-        SubscriptionUsageRater.OverageAmountMinor(subscription.Plan.Meters[0], 300, "CHF")
+        SubscriptionUsageRater.OverageAmountMinor(subscription.Plan.Meters[0], 300, "EUR")
             .Should().Be(1_500, "this is what the pre-fix computation would have billed");
         createdInvoice!.Lines.Should().BeEmpty("300 usage is under the 500 trial allowance");
         createdInvoice.TotalAmountMinor.Should().Be(0);
@@ -382,7 +382,7 @@ public sealed class UsageChargePreviewParityTests
             [
                 new MeterRateTable
                 {
-                    CurrencyCode = "CHF",
+                    CurrencyCode = "EUR",
                     Tiers = [new MeterTier { UpToQuantity = null, UnitAmountMinor = 7 }]
                 }
             ]
