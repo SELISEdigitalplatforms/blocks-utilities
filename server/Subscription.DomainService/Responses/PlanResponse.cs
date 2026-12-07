@@ -226,6 +226,9 @@ public sealed class PlanMeterResponse
     /// <summary>No allowance: use is unlimited and never billed. Included, Remaining and Overage read 0.</summary>
     public bool Unlimited { get; init; }
 
+    /// <summary>The included quantity is per seat; the allowance is it times the seats bought. Spec 013.</summary>
+    public bool IncludedPerSeat { get; init; }
+
     /// <summary>
     /// Percentages of the allowance that raise an event the first time they are crossed.
     /// Returned so whoever authored the plan can see what it will actually notify on.
