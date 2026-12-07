@@ -76,8 +76,10 @@ public sealed class SubscriptionUsageRatingProcessor : ISubscriptionUsageRatingP
         ISubscriptionWorkScheduler? scheduler = null,
         ISubscriptionFinancialDocumentAnnouncer? documents = null,
         IUsagePeriodClosureRepository? closures = null,
-        IMeterAllowanceResolver? allowances = null)
+        IMeterAllowanceResolver? allowances = null,
+        ISubscriptionRenewalService? renewals = null)
     {
+        _renewals = renewals;
         _scheduler = scheduler;
         _documents = documents;
         _subscriptions = subscriptions;
@@ -96,6 +98,9 @@ public sealed class SubscriptionUsageRatingProcessor : ISubscriptionUsageRatingP
 
     /// <summary>Announces the overage invoice. Optional, like the scheduler beside it.</summary>
     private readonly ISubscriptionFinancialDocumentAnnouncer? _documents;
+
+    /// <summary>Owns the outstanding settlement a failed overage charge is handed to (spec 009 Amendment 1).</summary>
+    private readonly ISubscriptionRenewalService? _renewals;
 
     public async Task<UsagePeriodClosureOutcome> CloseDuePeriodsAsync(
         string tenantId,
@@ -787,6 +792,16 @@ public sealed class SubscriptionUsageRatingProcessor : ISubscriptionUsageRatingP
             return;
         }
 
+        if (subscription.OutstandingSettlement?.UsageInvoiceIds.Contains(invoice.ItemId) == true)
+        {
+            // Already handed over by a worker that died before marking the invoice. Charging it
+            // here would collect the same overage twice.
+            await _usageInvoices.TryMarkOutstandingAsync(
+                invoice.TenantId, invoice.ItemId, invoice.LastError, cancellationToken);
+
+            return;
+        }
+
         var account = await _billingAccounts.GetAsync(
             invoice.TenantId,
             subscription.BillingAccountId,
@@ -796,8 +811,9 @@ public sealed class SubscriptionUsageRatingProcessor : ISubscriptionUsageRatingP
 
         if (string.IsNullOrWhiteSpace(account?.DefaultPaymentMethodId))
         {
-            await FailAttemptAsync(
-                subscription, invoice, attemptNumber, options, now, "no_payment_method", cancellationToken);
+            await HandOverAsync(
+                subscription, invoice, attemptNumber, options, now, "no_payment_method",
+                hasPaymentMethod: false, cancellationToken);
 
             return;
         }
@@ -846,9 +862,9 @@ public sealed class SubscriptionUsageRatingProcessor : ISubscriptionUsageRatingP
                 attemptNumber,
                 PaymentLogValue.Label(outcome.ErrorCode ?? "unknown"));
 
-            await FailAttemptAsync(
+            await HandOverAsync(
                 subscription, invoice, attemptNumber, options, now,
-                outcome.ErrorCode ?? "unknown", cancellationToken);
+                outcome.ErrorCode ?? "unknown", hasPaymentMethod: true, cancellationToken);
 
             return;
         }
@@ -907,24 +923,11 @@ public sealed class SubscriptionUsageRatingProcessor : ISubscriptionUsageRatingP
         DateTime now,
         CancellationToken cancellationToken)
     {
-        var gross = invoice.Lines.Sum(line => line.AmountMinor);
-
         var source = SubscriptionDocumentSourceFactory.ForOfflineCharge(
             subscription,
             SubscriptionChargeKind.Usage,
             invoice.PeriodKey,
-            new FinancialDocumentAmounts
-            {
-                // The figures the invoice was rated at, which are what a card would have been charged.
-                GrossSubtotalMinor = gross,
-                AutomaticDiscountMinor = invoice.DiscountAmountMinor,
-                NetSubtotalMinor = invoice.NetAmountMinor,
-                TaxRateBasisPoints = invoice.TaxRateBasisPoints,
-                TaxMode = invoice.TaxMode?.ToString(),
-                TaxAmountMinor = invoice.TaxAmountMinor,
-                TotalMinor = invoice.TotalAmountMinor,
-                AutomaticDiscountBasisPoints = invoice.AutomaticDiscountBasisPoints
-            },
+            SubscriptionDocumentSourceFactory.AmountsOf(invoice),
             initiatedBy: null,
             now,
             invoice.CorrelationId);
@@ -960,28 +963,52 @@ public sealed class SubscriptionUsageRatingProcessor : ISubscriptionUsageRatingP
     }
 
     /// <summary>
-    /// Retries a declined or unpayable invoice up to the attempt ceiling, then abandons it —
-    /// never touching the subscription's own status, since this is deliberately a second,
-    /// independent invoice from the fee renewal.
+    /// Spec 009 Amendment 1: a failed overage charge becomes the subscription's debt, collected by
+    /// its dunning cycle, so a customer who does not pay loses access instead of going over for free.
     /// </summary>
-    private async Task FailAttemptAsync(
+    private async Task HandOverAsync(
         SubscriptionDetail subscription,
         SubscriptionUsageInvoice invoice,
         int attemptNumber,
         SubscriptionOptions options,
         DateTime now,
         string reason,
+        bool hasPaymentMethod,
         CancellationToken cancellationToken)
     {
-        var maxAttempts = Math.Max(1, options.UsageRatingMaxAttempts);
-
-        if (attemptNumber < maxAttempts)
+        if (_renewals is null)
         {
+            // Only a hand-built processor lacks it; DI always supplies one. Loud, because the
+            // overage would otherwise be retried forever and never reach dunning.
+            _logger.LogError("A failed overage charge could not be handed to dunning: no renewal service");
+        }
+
+        var outcome = _renewals is null
+            ? UsageChargeFailureOutcome.Retry
+            : await _renewals.RecordUsageChargeFailureAsync(
+                subscription, invoice, hasPaymentMethod, cancellationToken);
+
+        if (outcome == UsageChargeFailureOutcome.HandedOver)
+        {
+            await _usageInvoices.TryMarkOutstandingAsync(
+                invoice.TenantId, invoice.ItemId, reason, cancellationToken);
+
+            _logger.LogInformation(
+                "Usage invoice handed to the subscription's dunning PeriodKey={PeriodKey} Reason={Reason}",
+                PaymentLogValue.Label(invoice.PeriodKey),
+                PaymentLogValue.Label(reason));
+
+            return;
+        }
+
+        if (outcome == UsageChargeFailureOutcome.Retry)
+        {
+            // Keyed afresh by the advanced attempt count, so the next charge is a real new attempt.
             await _usageInvoices.RescheduleAsync(
                 invoice.TenantId,
                 invoice.ItemId,
                 attemptNumber,
-                now.AddHours(Math.Max(1, options.UsageRatingRetryHours)),
+                now.AddHours(Math.Max(1, options.DunningRetryIntervalHours)),
                 reason,
                 cancellationToken);
 
@@ -1002,8 +1029,9 @@ public sealed class SubscriptionUsageRatingProcessor : ISubscriptionUsageRatingP
             cancellationToken);
 
         _logger.LogWarning(
-            "Usage invoice abandoned after every retry PeriodKey={PeriodKey} Reason={Reason}",
+            "Usage invoice abandoned because the subscription is no longer live PeriodKey={PeriodKey} " +
+            "Status={Status}",
             PaymentLogValue.Label(invoice.PeriodKey),
-            PaymentLogValue.Label(reason));
+            PaymentLogValue.Label(subscription.Status.ToString()));
     }
 }

@@ -156,6 +156,56 @@ public static class SubscriptionDocumentSourceFactory
         };
     }
 
+    /// <summary>
+    /// A usage overage paid through an outstanding settlement (spec 009 Amendment 1): the overage's own
+    /// figures, frozen from its usage invoice, issued as paid by the settlement's payment.
+    /// </summary>
+    /// <remarks>
+    /// Frozen rather than read off the payment, because that payment can also cover other overages or
+    /// a failed plan or seat charge, which already have their own invoices.
+    /// </remarks>
+    public static SubscriptionDocumentSource ForSettledUsage(
+        SubscriptionDetail subscription,
+        SubscriptionUsageInvoice invoice,
+        string paymentDetailId,
+        DateTime occurredAtUtc,
+        string correlationId)
+    {
+        ArgumentNullException.ThrowIfNull(invoice);
+
+        var source = ForOfflineCharge(
+            subscription,
+            SubscriptionChargeKind.Usage,
+            invoice.PeriodKey,
+            AmountsOf(invoice),
+            initiatedBy: null,
+            occurredAtUtc,
+            correlationId);
+
+        source.SourceKey = FinancialDocumentSourceKey.ForSettledUsage(subscription.ItemId, invoice.PeriodKey);
+        source.SettledByPaymentDetailId = paymentDetailId;
+
+        return source;
+    }
+
+    /// <summary>The figures a usage invoice was rated at, which are what a card would have been charged.</summary>
+    public static FinancialDocumentAmounts AmountsOf(SubscriptionUsageInvoice invoice)
+    {
+        ArgumentNullException.ThrowIfNull(invoice);
+
+        return new FinancialDocumentAmounts
+        {
+            GrossSubtotalMinor = invoice.Lines.Sum(line => line.AmountMinor),
+            AutomaticDiscountMinor = invoice.DiscountAmountMinor,
+            NetSubtotalMinor = invoice.NetAmountMinor,
+            TaxRateBasisPoints = invoice.TaxRateBasisPoints,
+            TaxMode = invoice.TaxMode?.ToString(),
+            TaxAmountMinor = invoice.TaxAmountMinor,
+            TotalMinor = invoice.TotalAmountMinor,
+            AutomaticDiscountBasisPoints = invoice.AutomaticDiscountBasisPoints
+        };
+    }
+
     /// <summary>The obligation a trial start leaves behind: a document stating terms, not a charge.</summary>
     public static SubscriptionDocumentSource? ForTrial(
         SubscriptionDetail subscription,

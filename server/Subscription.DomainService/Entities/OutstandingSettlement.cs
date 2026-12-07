@@ -5,7 +5,8 @@ namespace Subscription.DomainService.Entities;
 /// <summary>
 /// Money a subscription still owes for a change that was already applied: a renewal, plan change or
 /// seat increase whose charge was accepted and then failed later (the provider's hold expired, was
-/// cancelled, or the payment was declined after the fact).
+/// cancelled, or the payment was declined after the fact), or a usage overage whose charge failed
+/// (spec 009 Amendment 1).
 /// </summary>
 /// <remarks>
 /// The change itself is never undone — spec 009. Instead the amount is kept here and the dunning
@@ -15,6 +16,13 @@ namespace Subscription.DomainService.Entities;
 public sealed class OutstandingSettlement
 {
     public string SettlementId { get; set; } = Guid.NewGuid().ToString("N");
+
+    /// <summary>
+    /// Goes up by one on every write. Each write is conditional on the revision it read, so two
+    /// writers can never silently overwrite each other's amounts (#882). 0 for a settlement stored
+    /// before revisions existed.
+    /// </summary>
+    public int Revision { get; set; }
 
     public long AmountMinor { get; set; }
 
@@ -58,4 +66,10 @@ public sealed class OutstandingSettlement
     public string? DiscountCombination { get; set; }
 
     public SubscriptionSettlementBreakdown? Settlement { get; set; }
+
+    /// <summary>
+    /// Usage invoices folded into this amount. Keeps the same overage from being added twice, and
+    /// says which invoices to mark charged, and document, once the settlement is paid.
+    /// </summary>
+    public List<string> UsageInvoiceIds { get; set; } = [];
 }

@@ -440,6 +440,31 @@ public sealed class SubscriptionRepository : ISubscriptionRepository
             filter = Builders<SubscriptionDetail>.Filter.And(filter, NoSettlementReservationFilter());
         }
 
+        if (transition.RequireNoOutstandingSettlement)
+        {
+            filter = Builders<SubscriptionDetail>.Filter.And(
+                filter,
+                Builders<SubscriptionDetail>.Filter.Eq(subscription => subscription.OutstandingSettlement, null));
+        }
+
+        if (transition is { ExpectedOutstandingSettlementId: { } settlementId, ExpectedOutstandingRevision: { } revision })
+        {
+            var revisionFilter = Builders<SubscriptionDetail>.Filter.Eq(
+                subscription => subscription.OutstandingSettlement!.Revision, revision);
+
+            filter = Builders<SubscriptionDetail>.Filter.And(
+                filter,
+                Builders<SubscriptionDetail>.Filter.Eq(
+                    subscription => subscription.OutstandingSettlement!.SettlementId, settlementId),
+                revision == 0
+                    // Stored before revisions existed: the field is simply missing.
+                    ? Builders<SubscriptionDetail>.Filter.Or(
+                        revisionFilter,
+                        Builders<SubscriptionDetail>.Filter.Exists(
+                            subscription => subscription.OutstandingSettlement!.Revision, false))
+                    : revisionFilter);
+        }
+
         if (transition.RequireCancellationNotAlreadyScheduled)
         {
             filter = Builders<SubscriptionDetail>.Filter.And(

@@ -348,8 +348,15 @@ public static class SubscriptionConstants
     /// free to succeed where the last one declined, not replay its cached failure.
     /// </summary>
     /// <summary>The idempotency key one retry of an outstanding settlement (spec 009) is raised under.</summary>
-    public static string OutstandingSettlementKeyFor(string settlementId, int attempt) =>
-        DeterministicKey($"sub-outstanding:{settlementId}:{attempt}");
+    /// <remarks>
+    /// Carries the revision (#882): an amount added while a declined retry was in flight leaves that
+    /// retry's attempt count unsaved, and the changed amount must still never reuse its key. Revision 0
+    /// keeps the original shape, so settlements stored before revisions existed keep their keys.
+    /// </remarks>
+    public static string OutstandingSettlementKeyFor(string settlementId, int attempt, int revision = 0) =>
+        DeterministicKey(revision == 0
+            ? $"sub-outstanding:{settlementId}:{attempt}"
+            : $"sub-outstanding:{settlementId}:r{revision}:{attempt}");
 
     public static string UsageInvoiceKeyFor(string subscriptionId, string periodKey, int attempt) =>
         DeterministicKey($"sub-usage:{subscriptionId}:{periodKey}:{attempt}");

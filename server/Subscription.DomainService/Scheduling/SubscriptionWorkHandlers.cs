@@ -215,7 +215,14 @@ public sealed class RenewalWorkHandler : ISubscriptionWorkHandler
             return SubscriptionWorkOutcome.Completed();
         }
 
-        await _renewalService.RenewAsync(subscription, cancellationToken);
+        if (!await _renewalService.RenewAsync(subscription, cancellationToken))
+        {
+            // Another run is charging it (spec 009 Amendment 2). The retry re-reads, so it
+            // completes above if that run already renewed it.
+            return SubscriptionWorkOutcome.Retry(
+                "charge_lease_held",
+                "Another run is charging this subscription.");
+        }
 
         return SubscriptionWorkOutcome.Completed();
     }
