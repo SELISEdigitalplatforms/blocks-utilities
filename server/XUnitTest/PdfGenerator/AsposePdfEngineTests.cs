@@ -15,7 +15,7 @@ namespace XUnitTest.PdfGenerator
         public AsposePdfEngineTests()
         {
             var logger = Mock.Of<ILogger<AsposePdfEngine>>();
-            _engine = new AsposePdfEngine(logger, Mock.Of<IConfiguration>());
+            _engine = new AsposePdfEngine(logger, Mock.Of<IConfiguration>(), Mock.Of<Blocks.Genesis.IVault>());
         }
 
         #region MergePdfsAsync
