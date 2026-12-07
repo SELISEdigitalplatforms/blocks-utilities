@@ -1,4 +1,4 @@
-# Spec 012: CHF 0.05 rounding and discount rounding
+# Spec 012: CHF 0.50 rounding of the payable amount and of discounts
 
 **Status:** Decided (2026-12-07), design in progress
 **Date:** 2026-12-05
@@ -21,7 +21,7 @@ So the rounding has to happen where the charge amount is decided, and the invoic
 
 ### In
 
-- One rounding rule for the payable amount of every CHF charge: nearest 0.05, halves away from zero.
+- One rounding rule for the payable amount of every CHF charge: nearest 0.50, halves away from zero.
 - A `RoundingAdjustmentMinor` amount carried from the charge to the payment and to the document, printed as "Rounding" between VAT and the total when it is not zero.
 - CHF discounts rounded to 0.50, halves away from zero, instead of truncated, in `ApplyDiscount` and `BuiltInDiscountCalculator.DiscountOn`.
 
@@ -52,10 +52,10 @@ The rule belongs after tax and after account credit, on the amount the provider 
 
 One helper, `CurrencyRounding`, used everywhere below:
 
-- **Payable amount.** `Payable(amountMinor, currency)` returns the rounded amount and the adjustment. For CHF it is the nearest multiple of 5 Rappen. Amounts are whole Rappen, so there is never a tie: last digit 1, 2, 6, 7 rounds down, 3, 4, 8, 9 rounds up. 3'138.39 becomes 3'138.40 (+0.01), 3'640.52 becomes 3'640.50 (-0.02). Any other currency is returned unchanged with adjustment 0.
+- **Payable amount.** `Payable(amountMinor, currency)` returns the rounded amount and the adjustment. For CHF it is the nearest multiple of 50 Rappen, exact halves away from zero (x.25 to x.50, x.75 to x+1.00). 3'138.39 becomes 3'138.50 (+0.11), 3'640.53 becomes 3'640.50 (-0.03). Any other currency is returned unchanged with adjustment 0.
 - **Discount.** `Discount(exactNumerator, denominator, currency)` rounds a computed discount. For CHF it is the nearest multiple of 50 Rappen, exact halves away from zero (x.25 rounds to x.50, x.75 to x+1.00). For other currencies it keeps today's truncation. A fixed-amount discount is rounded the same way after it is scaled to a part period. A rounded discount never exceeds the amount it reduces.
 
-The adjustment is `rounded - unrounded`, between -2 and +2 Rappen.
+The adjustment is `rounded - unrounded`, between -24 and +25 Rappen.
 
 ### Where it is applied
 
@@ -102,22 +102,23 @@ One PR per step, each to `dev`:
 - **Account credit.** A credit balance that is not a multiple of 0.05 leaves a payable amount that is not one either. Rounding after credit handles it.
 - **Combined charges.** A stub plus its year is two charges combined. Round once on the combined amount, not on each half.
 - **Refunds and credit notes.** A refund of a rounded charge refunds the rounded amount. A partial refund computed from line values needs its own rounding or it will not match.
-- **Zero.** A charge that rounds to 0.00 is not sent to the provider. A 0.01 or 0.02 charge rounds to 0.00 and is treated as nothing due.
+- **Zero.** A charge that rounds to 0.00 is not sent to the provider. A charge under 0.25 rounds to 0.00 and is treated as nothing due.
 - **Negative or zero settlements.** A downgrade that produces credit is not a charge and is not rounded.
 
 ## Decisions
 
 Decided 2026-12-07 by the product owner, after invoice INV-2026-000209 (card payment, CHF 3'138.39) was flagged as missing the rounding.
 
-1. **Card payments are rounded too.** Every CHF payable amount is rounded to 0.05, whatever the payment method. INV-2026-000209 should have been CHF 3'138.40.
-2. **Discounts are rounded to CHF 0.50**, halves away from zero, instead of truncated to the Rappen. 8% of CHF 59.35 (4.748) is -4.50; 8% of CHF 2'903.23 (232.26) is -232.50; a discount of exactly 4.25 is -4.50. Confirmed 2026-12-07 ("i meant 0.50"). The payable total is still rounded to 0.05.
+1. **Card payments are rounded too.** Every CHF payable amount is rounded, whatever the payment method.
+4. **The payable amount is rounded to CHF 0.50**, not 0.05, halves away from zero (decided 2026-12-07, replacing the 0.05 of the original review). INV-2026-000209 (CHF 3'138.39) would be CHF 3'138.50, with Rounding CHF 0.11.
+2. **Discounts are rounded to CHF 0.50**, halves away from zero, instead of truncated to the Rappen. 8% of CHF 59.35 (4.748) is -4.50; 8% of CHF 2'903.23 (232.26) is -232.50; a discount of exactly 4.25 is -4.50. Confirmed 2026-12-07 ("i meant 0.50"). The payable total is rounded to 0.50 as well (decision 4).
 3. **Existing subscriptions** are rounded from their next charge. Documents already issued are not corrected.
 
 ## Acceptance Criteria
 
-- A CHF charge of 3'640.53 is taken as 3'640.55 and its invoice shows "Rounding CHF 0.02" above the total.
-- A CHF card charge of 3'138.39 is taken as 3'138.40 and its invoice shows "Rounding CHF 0.01".
-- A CHF charge of 3'640.52 is taken as 3'640.50 and shows "Rounding CHF -0.02".
+- A CHF card charge of 3'138.39 is taken as 3'138.50 and its invoice shows "Rounding CHF 0.11" between VAT and the total.
+- A CHF charge of 3'640.53 is taken as 3'640.50 and shows "Rounding CHF -0.03".
+- A CHF charge of 100.25 is taken as 100.50.
 - 8% of CHF 59.35 is printed and charged as -4.50. A CHF discount computing to 232.26 is -232.50; one computing to 4.25 is -4.50.
 - The invoice total equals the payment amount on every path in the table above.
 - A EUR charge is unchanged.
