@@ -1,6 +1,6 @@
 # Spec 004: OneDrive / SharePoint Drive Integration
 
-**Status:** Approved (2026-10-26), amended 2026-10-26: secrets read from Blocks Secrets by id at runtime, tenant domain fields confirmed; Amendment 1 (proposed 2026-12-08): secrets found by name in each project
+**Status:** Approved (2026-10-26), amended 2026-10-26: secrets read from Blocks Secrets by id at runtime, tenant domain fields confirmed; Amendment 1 (2026-12-08): secrets found by name in each project
 **Date:** 2026-10-26
 **Reference implementation studied:** `l3-net-generic-dms/src/DriveIntegrations` (origin/main @ c562910)
 
@@ -313,7 +313,7 @@ None.
 
 ## Amendment 1: find the drive secrets by name in each project
 
-**Status:** Proposed (2026-12-08). Replaces the "by id" part of the 2026-10-26 amendment.
+**Status:** Approved by Fahad (2026-12-08). Replaces the "by id" part of the 2026-10-26 amendment.
 
 ### Problem
 
@@ -421,5 +421,4 @@ AC-31 is replaced by AC-31a to AC-31d. The others are unchanged.
 
 ### Open questions
 
-- Are `drive-client-secret` and `drive-token-encryption-key` the names we want? They become the
-  agreement between the code and the console for every project.
+None. The names were confirmed by Fahad on 2026-12-08.
