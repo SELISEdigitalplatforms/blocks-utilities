@@ -511,6 +511,12 @@ public static class FinancialDocumentHtmlTemplate
             AppendTotalRow(html, "Account credit applied", money, -amounts.CreditAppliedMinor);
         }
 
+        if (amounts.RoundingAdjustmentMinor != 0)
+        {
+            // Spec 012: last, because the amount to pay is rounded after tax and credit.
+            AppendTotalRow(html, "Rounding", money, amounts.RoundingAdjustmentMinor);
+        }
+
         AppendTotalRow(
             html,
             document.DocumentType == FinancialDocumentType.CreditNote ? "Total credited" : "Invoice total",
