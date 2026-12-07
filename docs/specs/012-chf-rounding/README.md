@@ -84,6 +84,7 @@ The charge paths send the rounded amount to the provider and keep the exact net,
 - **Opening invoice** (step 4). `RecomposeOpening` and `TotalDueNowMinor` accept a frozen charge that equals the rounded recomputation, so they keep the tax lines.
 - **Credit notes.** A full reversal copies the rounding. A partial refund is split into net and tax only, as today, and shows no rounding: the refunded amount is whatever was refunded.
 - **PDF.** A "Rounding" row sits below VAT and account credit and above the Invoice total, only when the adjustment is not zero.
+- **Quotes.** The signup preview's `TotalDueNowMinor` and every "next renewal" amount (signup, plan change, seat change) are the rounded figures the charge will take. The signup preview carries `RoundingAdjustmentMinor` beside its amount due and on its next-renewal breakdown, so net plus VAT plus rounding equals the total shown. The web client does not show a rounding line in the signup dialog yet.
 
 ### Not changed
 
