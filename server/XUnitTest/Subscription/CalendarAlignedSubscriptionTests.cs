@@ -491,7 +491,7 @@ public sealed class CalendarAlignedSubscriptionTests
             {
                 TenantId = TenantId,
                 Code = terms.Code,
-                CurrencyCode = "CHF",
+                CurrencyCode = "EUR",
                 Terms = terms
             });
 
@@ -524,7 +524,7 @@ public sealed class CalendarAlignedSubscriptionTests
         ItemId = "price-1",
         TenantId = TenantId,
         PlanId = "plan-1",
-        CurrencyCode = "CHF",
+        CurrencyCode = "EUR",
         UnitAmountMinor = 8900,
         Interval = BillingInterval.Month,
         IntervalCount = 1,

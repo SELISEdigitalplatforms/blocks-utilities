@@ -333,7 +333,7 @@ public sealed class CalendarAlignedYearlyTests
         ItemId = "price-yearly",
         TenantId = TenantId,
         PlanId = "plan-2",
-        CurrencyCode = "CHF",
+        CurrencyCode = "EUR",
         UnitAmountMinor = YearlyGrossMinor,
         Interval = BillingInterval.Year,
         IntervalCount = 1,

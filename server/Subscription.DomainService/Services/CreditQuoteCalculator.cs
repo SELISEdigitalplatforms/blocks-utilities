@@ -35,7 +35,7 @@ public static class CreditQuoteCalculator
         var gross = checked((long)quantity * price.UnitAmountMinor);
 
         // Zero periods applied: a purchase is one charge, so a code's duration never comes into it.
-        var discounted = SubscriptionAmountCalculator.ApplyDiscount(gross, discount, 0, nowUtc);
+        var discounted = SubscriptionAmountCalculator.ApplyDiscount(gross, discount, 0, nowUtc, price.CurrencyCode);
         var tax = SubscriptionAmountCalculator.TaxBreakdownFor(
             discounted.AmountMinor,
             terms.TaxRateBasisPoints,
