@@ -1,6 +1,6 @@
 # Spec 012: CHF 0.05 rounding and discount rounding
 
-**Status:** Draft, awaiting decisions (2026-12-05)
+**Status:** Decided (2026-12-07), design in progress
 **Date:** 2026-12-05
 
 Issue: SELISEdigitalplatforms/blocks-utilities#854, points 6 and 7 of the review against Matti's reference invoice.
@@ -23,7 +23,7 @@ So the rounding has to happen where the charge amount is decided, and the invoic
 
 - One rounding rule for the payable amount of every CHF charge: nearest 0.05, halves away from zero.
 - A `RoundingAdjustmentMinor` amount carried from the charge to the payment and to the document, printed as "Rounding" between VAT and the total when it is not zero.
-- Percentage discounts rounded half away from zero instead of truncated, in `ApplyDiscount` and `BuiltInDiscountCalculator.DiscountOn`.
+- CHF discounts rounded to 0.05, halves away from zero, instead of truncated, in `ApplyDiscount` and `BuiltInDiscountCalculator.DiscountOn`.
 
 ### Out
 
@@ -46,23 +46,78 @@ These are the places that produce a charge or a payable amount today and would e
 
 The rule belongs after tax and after account credit, on the amount the provider is asked to take. Rounding each component separately would let the sum drift.
 
+## Design
+
+### The rule
+
+One helper, `CurrencyRounding`, used everywhere below:
+
+- **Payable amount.** `Payable(amountMinor, currency)` returns the rounded amount and the adjustment. For CHF it is the nearest multiple of 5 Rappen. Amounts are whole Rappen, so there is never a tie: last digit 1, 2, 6, 7 rounds down, 3, 4, 8, 9 rounds up. 3'138.39 becomes 3'138.40 (+0.01), 3'640.52 becomes 3'640.50 (-0.02). Any other currency is returned unchanged with adjustment 0.
+- **Discount.** `Discount(exactNumerator, denominator, currency)` rounds a computed discount. For CHF it is the nearest multiple of 5 Rappen, exact halves away from zero (2.5 Rappen rounds up). For other currencies it keeps today's truncation.
+
+The adjustment is `rounded - unrounded`, between -2 and +2 Rappen.
+
+### Where it is applied
+
+There is no single place every charge passes through. The two hosted checkouts go straight to the payment module and skip the billing gateway. So the payable amount is rounded where each path decides it, once, after tax and after account credit:
+
+| # | Path | Rounded at | Rounding stored on |
+|---|---|---|---|
+| 1 | Opening charge (stub, collected annual, prepaid periods) | when `InitialChargeAmountMinor` is frozen in `SubscriptionCreationService`, on the combined amount | the subscription, next to `InitialChargeAmountMinor` |
+| 2 | Renewal and dunning retries | where the renewal builds its `SubscriptionChargeRequest`, after credit | the charge request |
+| 3 | Plan change and quantity change | when `chargeMinor` is decided, before the settlement reservation is stored | the reservation, then the charge request |
+| 4 | Metered usage | when the `SubscriptionUsageInvoice` is built | the usage invoice |
+| 5 | Credit purchase (stored card and hosted checkout) | in `CreditQuoteCalculator`, so `purchase.TotalMinor` is already rounded and the checkout amount check still matches | the credit purchase |
+| 6 | Outstanding settlement retry | nothing new: it sums payments that were already rounded, so it stays a multiple of 5 | summed with the other components |
+| 7 | Offline invoices (bank transfer) | the same points as 1 to 4, so the document source is built from the rounded amount | the document source |
+
+Amounts stored before the release (reservations, pending annual periods, outstanding settlements) keep the value they were stored with and are charged as they are. That matches decision 3. It also avoids a replayed charge under an existing idempotency key arriving with a changed amount, which the payment module would reject.
+
+### Carried to the payment and the document
+
+- `SubscriptionChargeRequest.RoundingAdjustmentMinor` goes to `SubscriptionInvoiceBreakdown` and is stored on the payment as `SubscriptionRoundingAmountMinor`.
+- **Stripe invoice gateway.** It adds a "Rounding" line item when the adjustment is not zero. Its breakdown check becomes `net + tax - credit + rounding == amount`.
+- **`FinancialDocumentAmounts.RoundingAdjustmentMinor`.** The issuer computes `total = net + tax - credit + rounding` on the flat path.
+- **Settlement documents.** `SettlementAmountsOf` takes the rounding off the paid amount before splitting the rest into net and tax, so the rounding is never folded into VAT.
+- **Opening invoice.** `RecomposeOpening` and `TotalDueNowMinor` apply the same rounding to their recomputed amount, so they still match the frozen charge and keep the tax lines.
+- **Credit notes.** A full reversal copies the rounding. A partial refund is split proportionally across net, tax and rounding, the same way it splits net and tax today.
+- **PDF.** A "Rounding" row sits between VAT and Invoice total, only when the adjustment is not zero.
+
+### Not changed
+
+- Legacy prices with no tax mode keep their truncated VAT. Changing it would reprice existing renewals.
+- Line values stay exact. Only the payable total and the discounts are rounded.
+
+## Plan
+
+One PR per step, each to `dev`:
+
+1. `CurrencyRounding` and CHF discount rounding in `ApplyDiscount` and `BuiltInDiscountCalculator.DiscountOn`. The currency is passed in from the callers.
+2. Rounding carried on payment, document amounts, settlement split and credit-note reversals, plus the PDF row. No charge changes yet: the adjustment is always 0, so this step is safe on its own.
+3. Card charge paths 2 to 5, including the Stripe invoice line item.
+4. The opening charge (path 1), `RecomposeOpening`, and the offline document sources (path 7).
+
 ## Edge Cases & Failure Modes
 
 - **Account credit.** A credit balance that is not a multiple of 0.05 leaves a payable amount that is not one either. Rounding after credit handles it.
 - **Combined charges.** A stub plus its year is two charges combined. Round once on the combined amount, not on each half.
 - **Refunds and credit notes.** A refund of a rounded charge refunds the rounded amount. A partial refund computed from line values needs its own rounding or it will not match.
-- **Zero.** A charge that rounds to 0.00 is not sent to the provider.
+- **Zero.** A charge that rounds to 0.00 is not sent to the provider. A 0.01 or 0.02 charge rounds to 0.00 and is treated as nothing due.
+- **Negative or zero settlements.** A downgrade that produces credit is not a charge and is not rounded.
 
-## Decisions needed
+## Decisions
 
-1. **Card payments rounded at all?** Swiss 5-Rappen rounding is a cash convention. Card schemes settle to the Rappen. Rounding card charges is allowed, but it means charging a customer up to CHF 0.02 more or less than the computed total. Confirm this is wanted for card payments, or only for offline invoices paid by bank transfer.
-2. **Discount rounding change.** Changing truncation to rounding shifts some charges by CHF 0.01 from the first renewal after release. Confirm.
-3. **Existing subscriptions.** Apply from their next charge, with no catch-up for past charges. Confirm.
+Decided 2026-12-07 by the product owner, after invoice INV-2026-000209 (card payment, CHF 3'138.39) was flagged as missing the rounding.
+
+1. **Card payments are rounded too.** Every CHF payable amount is rounded to 0.05, whatever the payment method. INV-2026-000209 should have been CHF 3'138.40.
+2. **Discounts are rounded to 5 Rappen (CHF 0.05)**, halves away from zero, instead of truncated to the Rappen. 8% of CHF 59.35 (4.748) is -4.75; a discount of 4.72 is -4.70. Read from the answer "Yes by 5 rappen"; the answer also said ".5 CHF", which is taken as a typo for 0.05.
+3. **Existing subscriptions** are rounded from their next charge. Documents already issued are not corrected.
 
 ## Acceptance Criteria
 
 - A CHF charge of 3'640.53 is taken as 3'640.55 and its invoice shows "Rounding CHF 0.02" above the total.
+- A CHF card charge of 3'138.39 is taken as 3'138.40 and its invoice shows "Rounding CHF 0.01".
 - A CHF charge of 3'640.52 is taken as 3'640.50 and shows "Rounding CHF -0.02".
-- 8% of CHF 59.35 is printed and charged as -4.75.
+- 8% of CHF 59.35 is printed and charged as -4.75. A CHF discount computing to 4.72 is -4.70.
 - The invoice total equals the payment amount on every path in the table above.
 - A EUR charge is unchanged.
