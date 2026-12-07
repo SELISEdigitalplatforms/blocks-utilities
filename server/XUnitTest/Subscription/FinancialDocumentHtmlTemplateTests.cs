@@ -82,7 +82,7 @@ public sealed class FinancialDocumentHtmlTemplateTests
         var html = Render();
 
         html.Should().NotContain("<th>Subscription</th>");
-        html.Should().Contain("<tr><td>10</td><td>Pro</td>");
+        html.Should().Contain("<tr><td>Pro</td>");
     }
 
     [Fact]
@@ -224,32 +224,20 @@ public sealed class FinancialDocumentHtmlTemplateTests
     }
 
     [Fact]
-    public void A_settlement_is_shown_as_two_sides_rather_than_one_number()
+    public void A_settlement_is_explained_by_its_lines_and_totalled_once()
     {
+        // Issue #854: the two-sided table repeated the total and pushed the real totals onto a page
+        // of their own. The change is now two lines in the details table; the breakdown stays stored.
         var html = Render(document => document.Settlement = new SubscriptionSettlementBreakdown
         {
-            Outgoing = new SubscriptionSettlementSide
-            {
-                GrossAmountMinor = 10_000,
-                PeriodTotalMinor = 10_770,
-                ProratedValueMinor = 3_000
-            },
-            Target = new SubscriptionSettlementSide
-            {
-                GrossAmountMinor = 30_000,
-                PeriodTotalMinor = 32_310,
-                ProratedValueMinor = 9_000
-            },
-            CreditConsumedMinor = 500,
+            Outgoing = new SubscriptionSettlementSide { GrossAmountMinor = 10_000, PeriodTotalMinor = 10_770, ProratedValueMinor = 3_000 },
+            Target = new SubscriptionSettlementSide { GrossAmountMinor = 30_000, PeriodTotalMinor = 32_310, ProratedValueMinor = 9_000 },
             NetSettlementMinor = 5_500
         });
 
-        html.Should().Contain("Previous terms");
-        html.Should().Contain("New terms");
-        html.Should().Contain("Unused value on previous terms");
-        html.Should().Contain("Remaining value on new terms");
-        html.Should().Contain("Net settlement");
-        html.Should().Contain("<td>VAT</td>", "the settlement names the tax the way the totals do");
+        html.Should().NotContain("Previous terms");
+        html.Should().NotContain("Net settlement");
+        html.Split("<table class=\"totals\">").Length.Should().Be(2, "one totals block, not one per settlement");
     }
 
     [Fact]
@@ -667,7 +655,7 @@ public sealed class FinancialDocumentHtmlTemplateTests
         html.Should().Contain(".col{flex:0 0 72mm;");
         html.Should().Contain(
             "<table class=\"lines details\"><colgroup>" +
-            "<col style=\"width:10mm\"><col style=\"width:62mm\"><col style=\"width:28mm\">");
+            "<col style=\"width:72mm\"><col style=\"width:28mm\">");
         html.Should().Contain(".lines.details{table-layout:fixed;width:160mm}");
     }
 
@@ -677,18 +665,18 @@ public sealed class FinancialDocumentHtmlTemplateTests
         var html = Render(document => document.Amounts.TaxRateBasisPoints = 1_000);
 
         html.Should().Contain(
-            "<th>Item</th><th>Description</th><th>Period</th>" +
+            "<th>Description</th><th>Period</th>" +
             "<th class=\"num\">Qty</th><th class=\"num\">Disc.</th>" +
             "<th class=\"num\">Price</th><th class=\"num\">Value</th>");
         html.Should().NotContain(">Tax</th>", "VAT is stated once, in the totals, as on the reference");
     }
 
     [Fact]
-    public void Lines_are_numbered_in_tens_with_bare_figures_in_the_money_columns()
+    public void Lines_carry_no_item_number_and_bare_figures_in_the_money_columns()
     {
         var html = Render();
 
-        html.Should().Contain("<tr><td>10</td><td>Pro</td>");
+        html.Should().Contain("<tr><td>Pro</td>");
         html.Should().Contain(
             "<td class=\"num strong\">1&#39;000.00</td>",
             "the currency is stated once per totals row, not in every cell of the table");
