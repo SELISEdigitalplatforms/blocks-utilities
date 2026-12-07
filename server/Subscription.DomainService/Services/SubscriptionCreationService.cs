@@ -1796,8 +1796,10 @@ public sealed class SubscriptionCreationService : ISubscriptionCreationService
             + (nextCharge.AnnualBundled ? nextCharge.Annual!.NetAmountMinor : 0);
         var nextChargeTaxAmountMinor = nextCharge.Charge.TaxAmountMinor
             + (nextCharge.AnnualBundled ? nextCharge.Annual!.TaxAmountMinor : 0);
-        var nextChargeTotalMinor = nextCharge.Charge.AmountMinor
-            + (nextCharge.AnnualBundled ? nextCharge.Annual!.AmountMinor : 0);
+        // Spec 012: the renewal rounds the combined amount it charges, so the quote does too.
+        var (nextChargeTotalMinor, nextChargeRoundingMinor) = CurrencyRounding.Payable(
+            nextCharge.Charge.AmountMinor + (nextCharge.AnnualBundled ? nextCharge.Annual!.AmountMinor : 0),
+            subscription.CurrencyCode);
 
         // The steady-state price's date is distinct from the conversion stub's date. A monthly
         // stub reaches the first full period at its end; an annual term bundled into the conversion
@@ -1871,6 +1873,7 @@ public sealed class SubscriptionCreationService : ISubscriptionCreationService
                 DiscountMinor = nextChargeBuiltInDiscountMinor + nextChargePromotionalDiscountMinor,
                 NetSubtotalMinor = nextChargeNetSubtotalMinor,
                 Tax = BuildTaxResponse(subscription.Price, nextChargeTaxAmountMinor),
+                RoundingAdjustmentMinor = nextChargeRoundingMinor,
                 TotalMinor = nextChargeTotalMinor
             },
             TrialEndsAtUtc = subscription.Trial?.EndsAtUtc,
