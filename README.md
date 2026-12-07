@@ -78,10 +78,12 @@ Signature app (spec: `docs/specs/004-drive-integration/README.md`; full flow, se
 - Graph throttling is retried honoring `Retry-After`, then surfaced as 429 with the same header.
 
 Configuration: the `Drive` section in `appsettings*.json` holds `ClientId` and `RedirectUrl` of
-the Entra app, the authority and Graph URLs, scopes, size and page limits, and the **ids** of two
-Blocks Secrets: `ClientSecretSecretId` (the Entra client secret) and `TokenEncryptionKeySecretId`
-(base64 of 32 random bytes, the key refresh tokens are encrypted under). Create both secrets in
-the project's blocks-os console and put their ids here; the values are read at runtime per project and cached for `SecretCacheSeconds`. The
+the Entra app, the authority and Graph URLs, scopes, and size and page limits. The two secrets
+are not in configuration: every project that uses the drive creates them in its blocks-os console
+under fixed names, `drive-client-secret` (the Entra client secret, the same value everywhere) and
+`drive-token-encryption-key` (base64 of 32 random bytes, generated per project, the key refresh
+tokens are encrypted under). They are found by name in the calling project at runtime and cached
+for `SecretCacheSeconds`; no ids are copied anywhere (spec 004, Amendment 1). The
 `StorageDirectories` map needs a `Blocks-Utilities-Drive-Imports` entry.
 
 ## Prerequisites

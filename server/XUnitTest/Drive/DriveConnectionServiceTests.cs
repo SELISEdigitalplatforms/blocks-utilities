@@ -295,6 +295,28 @@ public sealed class DriveConnectionServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task Without_the_client_secret_in_blocks_secrets_start_is_refused_as_not_configured()
+    {
+        var options = DriveTestSupport.Options();
+        var secrets = DriveTestSupport.Secrets(clientSecret: null);
+        var service = new DriveConnectionService(
+            _repository.Object,
+            new EntraOAuthClient(DriveTestSupport.Factory(_http), options, secrets, NullLogger<EntraOAuthClient>.Instance),
+            new DriveTokenProtector(secrets),
+            _tenants.Object,
+            options,
+            _clock,
+            _metrics,
+            new StartConnectionRequestValidator(),
+            NullLogger<DriveConnectionService>.Instance);
+
+        var result = await service.StartAsync(new StartConnectionRequest { ReturnUrl = "https://sign.example.com/done" }, CancellationToken.None);
+
+        result.FailureKind.Should().Be(DriveFailureKind.NotConfigured,
+            because: "the callback could not exchange the code without it");
+    }
+
+    [Fact]
     public async Task Without_the_encryption_key_in_blocks_secrets_start_is_refused_as_not_configured()
     {
         var options = DriveTestSupport.Options();
