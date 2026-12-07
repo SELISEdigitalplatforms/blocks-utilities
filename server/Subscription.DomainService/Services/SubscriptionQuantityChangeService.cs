@@ -1335,7 +1335,8 @@ public sealed class SubscriptionQuantityChangeService : ISubscriptionQuantityCha
             CurrentTier = QuantityResponseMapper.Tier(current.Tier),
             TargetTier = QuantityResponseMapper.Tier(next.Tier),
             ProratedChargeMinor = proratedChargeMinor,
-            NextRenewalAmountMinor = renewal.AmountMinor,
+            // Spec 012: quoted as the renewal will charge it.
+            NextRenewalAmountMinor = CurrencyRounding.Payable(renewal.AmountMinor, subscription.CurrencyCode).AmountMinor,
             EffectiveUnitAmountMinor = EffectiveUnitAmount(atTarget, now),
             TaxAmountMinor = renewal.TaxAmountMinor,
             NetAmountMinor = renewal.NetAmountMinor,

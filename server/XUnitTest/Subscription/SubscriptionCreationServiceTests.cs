@@ -1359,7 +1359,9 @@ public sealed class SubscriptionCreationServiceTests
         // exclusive tax is charged on top of it, not extracted from it.
         result.Value.NetSubtotalMinor.Should().Be(result.Value.SubtotalMinor);
         result.Value.TotalDueNowMinor.Should().Be(
-            result.Value.NetSubtotalMinor + result.Value.Tax.AmountMinor);
+            result.Value.NetSubtotalMinor + result.Value.Tax.AmountMinor + result.Value.RoundingAdjustmentMinor,
+            "spec 012: the amount due is rounded to CHF 0.50 and the preview says by how much");
+        (result.Value.TotalDueNowMinor % 50).Should().Be(0);
         result.Value.TotalDueNowMinor.Should().BeGreaterThan(result.Value.SubtotalMinor,
             "an exclusive tax raises what is actually charged above the subtotal");
     }
@@ -1471,7 +1473,7 @@ public sealed class SubscriptionCreationServiceTests
         renewal.NetSubtotalMinor.Should().Be(renewal.SubtotalMinor - renewal.DiscountMinor);
         renewal.Tax.Should().NotBeNull();
         renewal.Tax!.AmountMinor.Should().BeGreaterThan(0);
-        renewal.TotalMinor.Should().Be(renewal.NetSubtotalMinor + renewal.Tax.AmountMinor);
+        renewal.TotalMinor.Should().Be(renewal.NetSubtotalMinor + renewal.Tax.AmountMinor + renewal.RoundingAdjustmentMinor);
         renewal.TotalMinor.Should().Be(result.Value.NextRenewalAmountMinor,
             "the breakdown's own total must agree with the legacy renewal-amount field -- both " +
             "are read from the same PeriodCharge");

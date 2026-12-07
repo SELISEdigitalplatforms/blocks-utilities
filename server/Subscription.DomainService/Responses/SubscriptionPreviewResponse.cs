@@ -53,6 +53,12 @@ public sealed class SubscriptionPreviewResponse
     /// </summary>
     public long TotalDueNowMinor { get; init; }
 
+    /// <summary>
+    /// Spec 012: what rounding the amount due now to CHF 0.50 added or took off, so that
+    /// <see cref="NetSubtotalMinor"/> plus <see cref="TaxMinor"/> plus this is <see cref="TotalDueNowMinor"/>.
+    /// </summary>
+    public long RoundingAdjustmentMinor { get; init; }
+
     /// <summary>Whether the opening period is a fraction of a full one.</summary>
     public bool Prorated { get; init; }
 
@@ -193,6 +199,9 @@ public sealed class SubscriptionPreviewRenewalResponse
     public SubscriptionPreviewTaxResponse? Tax { get; init; }
 
     /// <summary>Equal to <see cref="SubscriptionPreviewResponse.NextRenewalAmountMinor"/>.</summary>
+    /// <summary>Spec 012: what rounding the renewal to CHF 0.50 added or took off.</summary>
+    public long RoundingAdjustmentMinor { get; init; }
+
     public long TotalMinor { get; init; }
 
     /// <summary>

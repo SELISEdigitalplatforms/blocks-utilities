@@ -1500,6 +1500,16 @@ public sealed partial class SubscriptionFinancialDocumentIssuer : ISubscriptionF
             DescribesCurrentTerms(terms, subscription) &&
             RecomposeOpening(subscription) is { Amounts: not null } initial)
         {
+            // A checkout paid before spec 012 took the exact amount: the invoice states what was paid.
+            if (_currency.TryConvert(payment.PreciseAmount, payment.CurrencyCode, out var paid) &&
+                paid != initial.Amounts.TotalMinor)
+            {
+                var exact = initial.Amounts.TotalMinor - initial.Amounts.RoundingAdjustmentMinor;
+                initial.Amounts.RoundingAdjustmentMinor =
+                    CurrencyRounding.AdjustmentBetween(paid, exact, payment.CurrencyCode);
+                initial.Amounts.TotalMinor = exact + initial.Amounts.RoundingAdjustmentMinor;
+            }
+
             return (initial.Amounts, initial);
         }
 
@@ -1651,6 +1661,11 @@ public sealed partial class SubscriptionFinancialDocumentIssuer : ISubscriptionF
         // The two components add. Both were priced from the same snapshotted price — a stub basis
         // copies its rates verbatim, see CalendarBillingAlignment.TryStubBasis — so one rate, one
         // mode and one combination describe the pair.
+        // Spec 012: rounded the way checkout rounded what it took, see
+        // SubscriptionAmountCalculator.InitialChargeAmountMinor.
+        var (payable, rounding) = CurrencyRounding.Payable(
+            charge.AmountMinor + prepaidMinor, subscription.CurrencyCode);
+
         var (automatic, quantity) = BuiltInDiscountAttribution.Split(
             charge.BuiltInDiscountMinor + (prepaid?.BuiltInDiscountMinor ?? 0),
             SubscriptionDiscountPresentation.RateOf(subscription.Price),
@@ -1669,7 +1684,8 @@ public sealed partial class SubscriptionFinancialDocumentIssuer : ISubscriptionF
             TaxMode = SubscriptionTaxPresentation.Describe(subscription.Price),
             TaxAmountMinor = charge.TaxAmountMinor + (prepaid?.TaxAmountMinor ?? 0),
             CreditAppliedMinor = 0,
-            TotalMinor = charge.AmountMinor + prepaidMinor,
+            RoundingAdjustmentMinor = rounding,
+            TotalMinor = payable,
             AutomaticDiscountBasisPoints =
                 SubscriptionDiscountPresentation.RateOf(subscription.Price),
             QuantityDiscountBasisPoints = quantityBasisPoints,

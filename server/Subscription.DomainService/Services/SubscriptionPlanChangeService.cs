@@ -437,7 +437,8 @@ public sealed class SubscriptionPlanChangeService : ISubscriptionPlanChangeServi
                 // ProrationOutcome.TargetFullPeriodTotalMinor for why the two are carried
                 // separately. For an opening-stub upgrade this is already the target annual
                 // period's own total, which is exactly the figure that recurs once the year opens.
-                NextRenewalAmountMinor = nextRenewalAmountMinor,
+                // Spec 012: quoted as the renewal will charge it.
+                NextRenewalAmountMinor = CurrencyRounding.Payable(nextRenewalAmountMinor, r.Subscription.CurrencyCode).AmountMinor,
                 Blockers = blockers,
                 QuotedAtUtc = r.Now
             },
