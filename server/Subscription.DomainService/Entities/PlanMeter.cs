@@ -68,17 +68,6 @@ public sealed class PlanMeter
     /// </remarks>
     public bool Unlimited { get; set; }
 
-    /// <summary>
-    /// <see cref="IncludedQuantity"/> is per seat: the window's allowance is it times the
-    /// subscription's seat quantity, as one pool. Spec 013.
-    /// </summary>
-    /// <remarks>
-    /// Absent on every meter authored before this, so it deserializes to false and changes nothing.
-    /// Seats are the quantity item marked <see cref="PlanQuantityItem.CountsMembers"/>; the
-    /// validator refuses the flag on a plan without exactly one.
-    /// </remarks>
-    public bool IncludedPerSeat { get; set; }
-
     /// <summary>Whether a use past the allowance is accepted: billed as overage, or unlimited.</summary>
     public bool PermitsBeyondAllowance => OverageAllowed || Unlimited;
 

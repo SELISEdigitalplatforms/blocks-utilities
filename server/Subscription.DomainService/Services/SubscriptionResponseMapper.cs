@@ -196,7 +196,6 @@ public sealed class SubscriptionResponseMapper : ISubscriptionResponseMapper
         CarryForwardCap = meter.CarryForwardCap,
         OverageAllowed = meter.OverageAllowed,
         Unlimited = meter.Unlimited,
-        IncludedPerSeat = meter.IncludedPerSeat,
         OveragePricing = meter.OverageAllowed
             ? ResolveOveragePricing(meter, subscription.CurrencyCode)
             : null,

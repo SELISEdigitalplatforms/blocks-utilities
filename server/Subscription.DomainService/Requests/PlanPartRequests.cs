@@ -79,12 +79,6 @@ public sealed class PlanMeterRequest
     /// </summary>
     public bool Unlimited { get; set; }
 
-    /// <summary>
-    /// The included quantity is per seat (spec 013). Needs an organization plan with exactly one
-    /// quantity item marked as counting members, a resetting policy, and not unlimited.
-    /// </summary>
-    public bool IncludedPerSeat { get; set; }
-
     /// <summary>Percentages of the allowance that raise an event the first time they are crossed.</summary>
     public List<int> ThresholdPercents { get; set; } = [];
 

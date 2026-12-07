@@ -74,40 +74,6 @@ public sealed class MemberQuantityAuthoringTests
                          "have sold happily for as long as the product has existed");
     }
 
-    [Fact]
-    public void A_per_seat_meter_is_refused_on_a_user_wise_plan()
-    {
-        var request = UserWisePlan(Seats(marked: true));
-        request.Meters = [PerSeatMeter()];
-
-        var result = new CreatePlanRequestValidator().Validate(request);
-
-        result.Errors.Should().Contain(
-            error => error.ErrorCode == "subscription_per_seat_meter_user_plan_invalid",
-            because: "every seat on a user-wise plan already has its own allowance (spec 013)");
-    }
-
-    [Fact]
-    public void A_per_seat_meter_is_accepted_on_an_organization_plan()
-    {
-        var request = UserWisePlan(Seats(marked: true));
-        request.SubscriberScope = SubscriberScope.Organization;
-        request.Meters = [PerSeatMeter()];
-
-        var result = new CreatePlanRequestValidator().Validate(request);
-
-        result.IsValid.Should().BeTrue(string.Join("; ", result.Errors.Select(error => error.ErrorMessage)));
-    }
-
-    private static PlanMeterRequest PerSeatMeter() => new()
-    {
-        MeterKey = "signature",
-        DisplayName = "Signature",
-        UnitLabel = "signature",
-        IncludedQuantity = 6,
-        IncludedPerSeat = true
-    };
-
     private static PlanQuantityItemRequest Seats(bool marked) => new()
     {
         ItemKey = "seat",

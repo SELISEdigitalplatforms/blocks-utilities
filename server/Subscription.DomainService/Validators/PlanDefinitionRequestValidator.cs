@@ -265,18 +265,6 @@ public sealed class PlanDefinitionRequestValidator : AbstractValidator<PlanDefin
                     .WithMessage(
                         "Only a carry-forward meter has a carry-forward cap.")
                     .WithErrorCode("subscription_carry_forward_cap_unexpected");
-                // Spec 013. Per seat multiplies an allowance, so an unlimited meter has nothing to
-                // multiply, and a lifetime balance would shrink below what was used when seats drop.
-                meter.RuleFor(definition => definition.Unlimited)
-                    .Equal(false)
-                    .When(definition => definition.IncludedPerSeat)
-                    .WithMessage("An unlimited meter has no included quantity to give per seat.")
-                    .WithErrorCode("subscription_per_seat_meter_unlimited_invalid");
-                meter.RuleFor(definition => definition.ResetPolicy)
-                    .NotEqual(MeterResetPolicy.Never)
-                    .When(definition => definition.IncludedPerSeat)
-                    .WithMessage("A lifetime meter cannot be per seat; its balance would shrink when seats are removed.")
-                    .WithErrorCode("subscription_per_seat_meter_lifetime_invalid");
                 meter.RuleForEach(definition => definition.ThresholdPercents)
                     .InclusiveBetween(1, 100);
                 meter.RuleFor(definition => definition.RateTables)
@@ -314,16 +302,6 @@ public sealed class PlanDefinitionRequestValidator : AbstractValidator<PlanDefin
                 "A counted entitlement needs a limit, unless its meter is unlimited, in which " +
                 "case it must not have one.")
             .WithErrorCode("subscription_entitlement_limit_invalid");
-
-        // Spec 013. The seat count is read from the one quantity marked as counting members, so
-        // a per-seat meter on a plan with none, or with two, would have nothing definite to
-        // multiply by.
-        RuleFor(request => request.QuantityItems)
-            .Must(items => items.Count(item => item.CountsMembers) == 1)
-            .When(request => request.Meters.Any(meter => meter.IncludedPerSeat))
-            .WithMessage(
-                "A per-seat meter needs exactly one quantity marked as the one that counts seats.")
-            .WithErrorCode("subscription_per_seat_meter_seat_item_required");
 
         RuleFor(request => request)
             .Must(EveryEntitlementMeterExists)
