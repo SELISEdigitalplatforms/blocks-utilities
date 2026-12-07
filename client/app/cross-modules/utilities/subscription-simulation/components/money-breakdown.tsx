@@ -52,6 +52,7 @@ export const MoneyBreakdown = ({
   tax,
   totalLabel,
   totalMinor,
+  roundingMinor = 0,
 }: {
   label?: string;
   /**
@@ -77,6 +78,8 @@ export const MoneyBreakdown = ({
   tax: SubscriptionPreviewTax | null;
   totalLabel: string;
   totalMinor: number;
+  /** Spec 012: what rounding a CHF amount to 0.50 added or took off. Shown only when not zero. */
+  roundingMinor?: number;
 }) => {
   const { t } = useT("utilities.subscription-simulation");
   return (
@@ -112,6 +115,12 @@ export const MoneyBreakdown = ({
     <Row label={t("MONEY_BREAKDOWN.NET_SUBTOTAL")} value={formatMoney(netSubtotalMinor, currencyCode)} />
     {tax ? (
       <Row label={formatTaxLabel(tax)} value={formatMoney(tax.amountMinor, currencyCode)} />
+    ) : null}
+    {roundingMinor !== 0 ? (
+      <Row
+        label={t("MONEY_BREAKDOWN.ROUNDING")}
+        value={`${roundingMinor < 0 ? "-" : ""}${formatMoney(Math.abs(roundingMinor), currencyCode)}`}
+      />
     ) : null}
     <Row label={totalLabel} value={formatMoney(totalMinor, currencyCode)} />
   </div>

@@ -137,7 +137,7 @@ public sealed class SubscriptionCreditServiceTests
         var inclusive = CreditQuoteCalculator.Quote(
             price, new MeterTopUpTerms { TaxRateBasisPoints = 810, TaxMode = TaxMode.Inclusive }, 100, null, Now.UtcDateTime);
 
-        exclusive.TotalMinor.Should().Be(1_081);
+        exclusive.TotalMinor.Should().Be(1_100, "10.81 is rounded to the nearest CHF 0.50 (spec 012)");
         inclusive.TotalMinor.Should().Be(1_000, "an inclusive price already contains its tax");
         (inclusive.NetMinor + inclusive.TaxMinor).Should().Be(inclusive.TotalMinor);
     }

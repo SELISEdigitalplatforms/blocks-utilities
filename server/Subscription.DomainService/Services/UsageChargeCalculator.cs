@@ -26,7 +26,8 @@ public static class UsageChargeCalculator
             grossAmountMinor,
             new QuantityDiscountOutcome(null, 0, grossAmountMinor, 0, grossAmountMinor),
             price.AutomaticDiscountBasisPoints,
-            price.QuantityDiscountCombination);
+            price.QuantityDiscountCombination,
+            price.CurrencyCode);
 
         // Tax is on the aggregate, after the discount, at the subscription's own snapshotted rate
         // and mode — the same "one charge, taxed the way it was sold" scope period-end rating uses.

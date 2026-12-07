@@ -216,6 +216,17 @@ public sealed record SubscriptionTransition(
 
     public bool ClearOutstandingSettlement { get; init; }
 
+    /// <summary>
+    /// Only apply while the stored settlement is still this one at <see cref="ExpectedOutstandingRevision"/>
+    /// (#882). Set together; a revision of 0 also matches a settlement stored before revisions existed.
+    /// </summary>
+    public string? ExpectedOutstandingSettlementId { get; init; }
+
+    public int? ExpectedOutstandingRevision { get; init; }
+
+    /// <summary>Only apply while the subscription owes nothing — the write opens a new settlement.</summary>
+    public bool RequireNoOutstandingSettlement { get; init; }
+
     public SubscriptionOutboxEvent? Event { get; init; }
 
     /// <summary>

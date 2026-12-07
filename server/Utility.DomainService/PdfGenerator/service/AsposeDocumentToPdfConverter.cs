@@ -47,14 +47,17 @@ namespace Utility.DomainService.PdfGenerator.service
 
         private readonly ILogger<AsposeDocumentToPdfConverter> _logger;
         private readonly IConfiguration _configuration;
+        private readonly Blocks.Genesis.IVault _vault;
         private int _fontsConfigured;
 
         public AsposeDocumentToPdfConverter(
             ILogger<AsposeDocumentToPdfConverter> logger,
-            IConfiguration configuration)
+            IConfiguration configuration,
+            Blocks.Genesis.IVault vault)
         {
             _logger = logger;
             _configuration = configuration;
+            _vault = vault;
         }
 
         /// <inheritdoc />
@@ -76,7 +79,7 @@ namespace Utility.DomainService.PdfGenerator.service
 
             try
             {
-                AsposeLicense.EnsureApplied(_configuration, _logger);
+                await AsposeLicense.EnsureAppliedAsync(_configuration, _vault, _logger).ConfigureAwait(false);
                 ConfigureFontSources();
 
                 // Aspose needs a seekable stream it can read repeatedly; a storage download stream

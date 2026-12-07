@@ -23,7 +23,6 @@ public sealed class SubscriptionChargeSettlementWatcherTests
     private const string TenantId = "tenant-1";
     private readonly Mock<ISubscriptionRepository> _subscriptions = new();
     private readonly Mock<IPaymentRepository> _payments = new();
-    private readonly Mock<ISubscriptionUsageInvoiceRepository> _usageInvoices = new();
     private readonly Mock<ISubscriptionRenewalService> _renewals = new();
     private readonly Mock<ISubscriptionWorkScheduler> _scheduler = new();
     private readonly Mock<IOptionsMonitor<SubscriptionOptions>> _options = new();
@@ -43,10 +42,6 @@ public sealed class SubscriptionChargeSettlementWatcherTests
         _subscriptions
             .Setup(repository => repository.GetByIdAsync(TenantId, "sub-1", It.IsAny<CancellationToken>()))
             .ReturnsAsync(_subscription);
-        _usageInvoices
-            .Setup(repository => repository.ListBySubscriptionAsync(
-                TenantId, "sub-1", It.IsAny<int>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync([]);
     }
 
     [Theory]
@@ -108,40 +103,6 @@ public sealed class SubscriptionChargeSettlementWatcherTests
     }
 
     [Fact]
-    public async Task A_failed_usage_charge_reopens_its_invoice_and_never_touches_the_subscription()
-    {
-        Payment(PaymentStatuses.Expired);
-        _usageInvoices
-            .Setup(repository => repository.ListBySubscriptionAsync(
-                TenantId, "sub-1", It.IsAny<int>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(
-            [
-                new SubscriptionUsageInvoice
-                {
-                    ItemId = "inv-1",
-                    PeriodKey = "2026-10",
-                    State = SubscriptionUsageInvoiceState.Charged,
-                    PaymentDetailId = "pay-1"
-                }
-            ]);
-        _usageInvoices
-            .Setup(repository => repository.TryReopenChargedAsync(
-                TenantId, "inv-1", "pay-1",
-                _time.GetUtcNow().UtcDateTime.AddHours(new SubscriptionOptions().UsageRatingRetryHours),
-                PaymentStatuses.Expired,
-                It.IsAny<CancellationToken>()))
-            .ReturnsAsync(true)
-            .Verifiable();
-
-        await Watcher().CheckAsync(Work(2), default);
-
-        _usageInvoices.Verify();
-        _scheduler.Verify(scheduler => scheduler.ScheduleUsageInvoiceChargeAsync(
-            _subscription, "2026-10", "corr-1", It.IsAny<CancellationToken>()), Times.Once);
-        _renewals.VerifyNoOtherCalls();
-    }
-
-    [Fact]
     public async Task A_key_that_names_no_payment_is_dead_lettered()
     {
         var outcome = await Watcher().CheckAsync(
@@ -186,7 +147,6 @@ public sealed class SubscriptionChargeSettlementWatcherTests
     private SubscriptionChargeSettlementWatcher Watcher() => new(
         _subscriptions.Object,
         _payments.Object,
-        _usageInvoices.Object,
         _renewals.Object,
         _scheduler.Object,
         _options.Object,

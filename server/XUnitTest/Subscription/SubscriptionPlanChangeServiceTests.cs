@@ -409,7 +409,7 @@ public sealed class SubscriptionPlanChangeServiceTests
         _catalogue
             .Setup(repository => repository.GetPriceAsync(
                 TenantId, "price-2", It.IsAny<CancellationToken>()))
-            .ReturnsAsync(NewPrice(2_000, currencyCode: "EUR"));
+            .ReturnsAsync(NewPrice(2_000, currencyCode: "USD"));
 
         var result = await Service().ChangePlanAsync(
             "sub-1", Request(), "corr-1", CancellationToken.None);
@@ -1072,7 +1072,7 @@ public sealed class SubscriptionPlanChangeServiceTests
         preview.Value!.ChargeMinor.Should().Be(1_000);
         _reserved!.ChargeAmountMinor.Should().Be(preview.Value.ChargeMinor);
         preview.Value.CreditBankedMinor.Should().Be(0);
-        preview.Value.CurrencyCode.Should().Be("CHF");
+        preview.Value.CurrencyCode.Should().Be("EUR");
         preview.Value.TargetPlanCode.Should().Be("premium");
     }
 
@@ -1103,7 +1103,7 @@ public sealed class SubscriptionPlanChangeServiceTests
 
         preview.Value!.ChargeMinor.Should().Be(0);
         preview.Value.CreditBankedMinor.Should().Be(0);
-        applied.Value!.CurrencyCode.Should().Be("CHF");
+        applied.Value!.CurrencyCode.Should().Be("EUR");
     }
 
     [Fact]
@@ -1188,7 +1188,7 @@ public sealed class SubscriptionPlanChangeServiceTests
         _subscription = NewSubscription(SubscriptionStatus.Active, 1_000);
         _subscription.Price = new PriceSnapshot
         {
-            CurrencyCode = "CHF",
+            CurrencyCode = "EUR",
             UnitAmountMinor = 1_000_000,
             Interval = BillingInterval.Year,
             IntervalCount = 1,
@@ -1215,7 +1215,7 @@ public sealed class SubscriptionPlanChangeServiceTests
                 ItemId = "price-2",
                 TenantId = TenantId,
                 PlanId = "plan-2",
-                CurrencyCode = "CHF",
+                CurrencyCode = "EUR",
                 UnitAmountMinor = 1_200_000,
                 Interval = BillingInterval.Year,
                 IntervalCount = 1,
@@ -1497,7 +1497,7 @@ public sealed class SubscriptionPlanChangeServiceTests
                 ItemId = "price-2",
                 TenantId = TenantId,
                 PlanId = "plan-2",
-                CurrencyCode = "CHF",
+                CurrencyCode = "EUR",
                 UnitAmountMinor = 1_200_000,
                 Interval = BillingInterval.Year,
                 IntervalCount = 1,
@@ -1548,7 +1548,7 @@ public sealed class SubscriptionPlanChangeServiceTests
                 ItemId = "price-2",
                 TenantId = TenantId,
                 PlanId = "plan-2",
-                CurrencyCode = "CHF",
+                CurrencyCode = "EUR",
                 UnitAmountMinor = 3_000,
                 Interval = BillingInterval.Month,
                 IntervalCount = 1,
@@ -1796,7 +1796,7 @@ public sealed class SubscriptionPlanChangeServiceTests
         _subscription = NewSubscription(SubscriptionStatus.Active, 1_000);
         _subscription.Price = new PriceSnapshot
         {
-            CurrencyCode = "CHF",
+            CurrencyCode = "EUR",
             UnitAmountMinor = 1_000_000,
             Interval = BillingInterval.Year,
             IntervalCount = 1,
@@ -1831,7 +1831,7 @@ public sealed class SubscriptionPlanChangeServiceTests
                 ItemId = "price-2",
                 TenantId = TenantId,
                 PlanId = "plan-2",
-                CurrencyCode = "CHF",
+                CurrencyCode = "EUR",
                 UnitAmountMinor = 1_200_000,
                 Interval = BillingInterval.Year,
                 IntervalCount = 1,
@@ -1999,7 +1999,7 @@ public sealed class SubscriptionPlanChangeServiceTests
         _subscription = NewSubscription(SubscriptionStatus.Active, 1_000);
         _subscription.Price = new PriceSnapshot
         {
-            CurrencyCode = "CHF",
+            CurrencyCode = "EUR",
             UnitAmountMinor = 1_000_000,
             Interval = BillingInterval.Year,
             IntervalCount = 1,
@@ -2030,7 +2030,7 @@ public sealed class SubscriptionPlanChangeServiceTests
                 ItemId = "price-2",
                 TenantId = TenantId,
                 PlanId = "plan-2",
-                CurrencyCode = "CHF",
+                CurrencyCode = "EUR",
                 UnitAmountMinor = 1_200_000,
                 Interval = BillingInterval.Year,
                 IntervalCount = 1,
@@ -2077,7 +2077,7 @@ public sealed class SubscriptionPlanChangeServiceTests
         _subscription = NewSubscription(SubscriptionStatus.Active, 1_000);
         _subscription.Price = new PriceSnapshot
         {
-            CurrencyCode = "CHF",
+            CurrencyCode = "EUR",
             UnitAmountMinor = 1_000_000,
             Interval = BillingInterval.Year,
             IntervalCount = 1,
@@ -2294,7 +2294,7 @@ public sealed class SubscriptionPlanChangeServiceTests
         OrganizationId = OrganizationId,
         BillingAccountId = "acct-1",
         Status = status,
-        CurrencyCode = "CHF",
+        CurrencyCode = "EUR",
         Version = 3,
         Plan = new PlanSnapshot { Code = "basic", DisplayName = "Basic" },
         Price = NewPriceSnapshot(currentAmountMinor),
@@ -2305,7 +2305,7 @@ public sealed class SubscriptionPlanChangeServiceTests
 
     private static PriceSnapshot NewPriceSnapshot(long unitAmountMinor) => new()
     {
-        CurrencyCode = "CHF",
+        CurrencyCode = "EUR",
         UnitAmountMinor = unitAmountMinor,
         Interval = BillingInterval.Month,
         IntervalCount = 1
@@ -2320,7 +2320,7 @@ public sealed class SubscriptionPlanChangeServiceTests
         Status = CatalogueStatus.Active
     };
 
-    private static Price NewPrice(long unitAmountMinor, string currencyCode = "CHF") => new()
+    private static Price NewPrice(long unitAmountMinor, string currencyCode = "EUR") => new()
     {
         ItemId = "price-2",
         TenantId = TenantId,
@@ -2387,7 +2387,7 @@ public sealed class SubscriptionPlanChangeServiceTests
             .Setup(repository => repository.GetPriceAsync(TenantId, "price-1", It.IsAny<CancellationToken>()))
             .ReturnsAsync(new Price
             {
-                ItemId = "price-1", TenantId = TenantId, PlanId = "plan-1", CurrencyCode = "CHF",
+                ItemId = "price-1", TenantId = TenantId, PlanId = "plan-1", CurrencyCode = "EUR",
                 UnitAmountMinor = 1_000, Interval = BillingInterval.Month, IntervalCount = 1,
                 Status = CatalogueStatus.Active
             });

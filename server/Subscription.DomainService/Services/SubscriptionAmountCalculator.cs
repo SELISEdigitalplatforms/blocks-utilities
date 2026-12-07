@@ -45,7 +45,11 @@ public static class SubscriptionAmountCalculator
             return 0;
         }
 
-        return subscription.InitialChargeAmountMinor ?? PeriodAmountMinor(subscription);
+        // Spec 012: what checkout takes is rounded to CHF 0.50. The frozen figure stays exact so the
+        // invoice can still recompose it and show the difference as rounding.
+        return CurrencyRounding.Payable(
+            subscription.InitialChargeAmountMinor ?? PeriodAmountMinor(subscription),
+            subscription.CurrencyCode).AmountMinor;
     }
 
     /// <summary>
@@ -299,7 +303,8 @@ public static class SubscriptionAmountCalculator
                 gross,
                 fraction),
             price.AutomaticDiscountBasisPoints,
-            price.QuantityDiscountCombination);
+            price.QuantityDiscountCombination,
+            price.CurrencyCode);
 
         // A campaign's own precedence governs how it meets the price's automatic and volume
         // discounts, and does so ahead of the plan's QuantityDiscountCombinationPolicy below --
@@ -339,7 +344,7 @@ public static class SubscriptionAmountCalculator
                             BuiltInDiscountMinor: builtIn.DiscountAmountMinor);
                     }
 
-                    var replaced = ApplyDiscount(gross, discount, periodsApplied, nowUtc, fraction);
+                    var replaced = ApplyDiscount(gross, discount, periodsApplied, nowUtc, price.CurrencyCode, fraction);
 
                     return replaced with
                     {
@@ -357,7 +362,7 @@ public static class SubscriptionAmountCalculator
                     // reinvented: two ways to combine two reductions would eventually disagree
                     // with each other on the same numbers.
                     var stackedCampaign = ApplyDiscount(
-                        builtIn.SubtotalMinor, discount, periodsApplied, nowUtc, fraction);
+                        builtIn.SubtotalMinor, discount, periodsApplied, nowUtc, price.CurrencyCode, fraction);
 
                     return stackedCampaign with
                     {
@@ -373,7 +378,7 @@ public static class SubscriptionAmountCalculator
                     // deliberately so -- a campaign that does not ask to replace or stack is asking
                     // for the same conservative "whichever is larger, never both" this codebase
                     // already gives an ordinary coupon.
-                    var bestCampaign = ApplyDiscount(gross, discount, periodsApplied, nowUtc, fraction);
+                    var bestCampaign = ApplyDiscount(gross, discount, periodsApplied, nowUtc, price.CurrencyCode, fraction);
                     var bestCampaignDiscount = gross - bestCampaign.AmountMinor;
 
                     return builtIn.DiscountAmountMinor > bestCampaignDiscount
@@ -399,7 +404,7 @@ public static class SubscriptionAmountCalculator
             case QuantityDiscountCombinationPolicy.Stack:
             {
                 var stacked = ApplyDiscount(
-                    builtIn.SubtotalMinor, discount, periodsApplied, nowUtc, fraction);
+                    builtIn.SubtotalMinor, discount, periodsApplied, nowUtc, price.CurrencyCode, fraction);
 
                 return stacked with
                 {
@@ -411,7 +416,7 @@ public static class SubscriptionAmountCalculator
 
             default:
             {
-                var promotional = ApplyDiscount(gross, discount, periodsApplied, nowUtc, fraction);
+                var promotional = ApplyDiscount(gross, discount, periodsApplied, nowUtc, price.CurrencyCode, fraction);
                 var promotionalDiscount = gross - promotional.AmountMinor;
 
                 // Ties go to the promotion, so a built-in reduction worth the same as a code does
@@ -528,11 +533,12 @@ public static class SubscriptionAmountCalculator
     /// Applies a discount to a gross amount — exposed so proration can discount a hypothetical
     /// target plan's cost exactly as a renewal discounts the current one.
     /// </summary>
-    internal static PeriodCharge ApplyDiscount(
+    public static PeriodCharge ApplyDiscount(
         long amountMinor,
         DiscountTerms? discount,
         int periodsApplied,
         DateTime nowUtc,
+        string? currencyCode,
         BillingDayFraction fraction = default)
     {
         if (discount is null ||
@@ -542,18 +548,20 @@ public static class SubscriptionAmountCalculator
             return new PeriodCharge(amountMinor, false);
         }
 
-        var discounted = discount.Kind switch
+        // Spec 012: a CHF discount is rounded to 0.50; other currencies keep the truncated value.
+        var off = discount.Kind switch
         {
             DiscountKind.Percent when discount.PercentBasisPoints is { } basisPoints =>
-                amountMinor - (amountMinor * basisPoints / 10_000),
+                CurrencyRounding.Discount((Int128)amountMinor * basisPoints, 10_000, currencyCode),
             // A percentage needs no scaling — it is already a percentage of an amount that was
             // scaled. A fixed sum does: "10 off" against a week of a month would otherwise take a
             // whole month's discount off a quarter of a month's charge, and a large enough one
             // would make a stub period free.
-            DiscountKind.FixedAmount when discount.AmountMinor is { } off =>
-                amountMinor - fraction.Apply(off),
-            _ => amountMinor
+            DiscountKind.FixedAmount when discount.AmountMinor is { } fixedOff =>
+                CurrencyRounding.Discount(fraction.Apply(fixedOff), currencyCode),
+            _ => 0
         };
+        var discounted = amountMinor - off;
 
         // A discount can take a charge to nothing but never below it: a negative charge is a
         // refund, and one must never arrive by arithmetic.

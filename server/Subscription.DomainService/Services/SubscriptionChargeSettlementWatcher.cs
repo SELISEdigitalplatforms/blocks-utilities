@@ -40,7 +40,6 @@ public sealed class SubscriptionChargeSettlementWatcher : ISubscriptionChargeSet
 
     private readonly ISubscriptionRepository _subscriptions;
     private readonly IPaymentRepository _payments;
-    private readonly ISubscriptionUsageInvoiceRepository _usageInvoices;
     private readonly ISubscriptionRenewalService _renewals;
     private readonly ISubscriptionWorkScheduler _scheduler;
     private readonly IOptionsMonitor<SubscriptionOptions> _options;
@@ -50,7 +49,6 @@ public sealed class SubscriptionChargeSettlementWatcher : ISubscriptionChargeSet
     public SubscriptionChargeSettlementWatcher(
         ISubscriptionRepository subscriptions,
         IPaymentRepository payments,
-        ISubscriptionUsageInvoiceRepository usageInvoices,
         ISubscriptionRenewalService renewals,
         ISubscriptionWorkScheduler scheduler,
         IOptionsMonitor<SubscriptionOptions> options,
@@ -59,7 +57,6 @@ public sealed class SubscriptionChargeSettlementWatcher : ISubscriptionChargeSet
     {
         _subscriptions = subscriptions;
         _payments = payments;
-        _usageInvoices = usageInvoices;
         _renewals = renewals;
         _scheduler = scheduler;
         _options = options;
@@ -115,33 +112,8 @@ public sealed class SubscriptionChargeSettlementWatcher : ISubscriptionChargeSet
                 PaymentLogValue.Id(payment.ItemId),
                 PaymentLogValue.Label(payment.PaymentStatus));
 
-            var usageInvoice = (await _usageInvoices.ListBySubscriptionAsync(
-                    work.TenantId, subscription.ItemId, 100, cancellationToken))
-                .FirstOrDefault(invoice =>
-                    invoice.State == SubscriptionUsageInvoiceState.Charged &&
-                    string.Equals(invoice.PaymentDetailId, payment.ItemId, StringComparison.Ordinal));
-
-            if (usageInvoice is not null)
-            {
-                // Its own cadence, never the subscription's status — see FailAttemptAsync.
-                var options = _options.CurrentValue;
-                var reopened = await _usageInvoices.TryReopenChargedAsync(
-                    work.TenantId,
-                    usageInvoice.ItemId,
-                    payment.ItemId,
-                    _time.GetUtcNow().UtcDateTime.AddHours(Math.Max(1, options.UsageRatingRetryHours)),
-                    payment.PaymentStatus,
-                    cancellationToken);
-
-                if (reopened)
-                {
-                    await _scheduler.ScheduleUsageInvoiceChargeAsync(
-                        subscription, usageInvoice.PeriodKey, work.CorrelationId, cancellationToken);
-                }
-
-                return SubscriptionWorkOutcome.Completed();
-            }
-
+            // An overage payment too (spec 009 Amendment 1): its invoice was already issued and stays
+            // charged, exactly as a plan change's does; the amount goes to the subscription's dunning.
             await _renewals.RecordLateChargeFailureAsync(subscription, payment, cancellationToken);
 
             return SubscriptionWorkOutcome.Completed();

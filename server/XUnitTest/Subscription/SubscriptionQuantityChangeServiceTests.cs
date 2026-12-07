@@ -882,7 +882,7 @@ public sealed class SubscriptionQuantityChangeServiceTests
         _subscription.Price = new PriceSnapshot
         {
             UnitAmountMinor = 1_000_000,
-            CurrencyCode = "CHF",
+            CurrencyCode = "EUR",
             QuantityItemKey = "user",
             Interval = BillingInterval.Year,
             IntervalCount = 1,
@@ -1096,14 +1096,14 @@ public sealed class SubscriptionQuantityChangeServiceTests
         BillingAccountId = "acct-1",
         Status = SubscriptionStatus.Active,
         Version = 7,
-        CurrencyCode = "CHF",
+        CurrencyCode = "EUR",
         CurrentPeriodStartUtc = PeriodStart,
         CurrentPeriodEndUtc = PeriodEnd,
         QuantityItems = [Item(quantity)],
         Price = new PriceSnapshot
         {
             UnitAmountMinor = UnitAmount,
-            CurrencyCode = "CHF",
+            CurrencyCode = "EUR",
             QuantityItemKey = "user",
             Interval = BillingInterval.Month,
             IntervalCount = 1

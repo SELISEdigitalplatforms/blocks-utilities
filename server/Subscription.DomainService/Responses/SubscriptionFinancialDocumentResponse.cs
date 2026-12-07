@@ -155,6 +155,8 @@ public sealed class FinancialDocumentAmountsResponse
 
     public long CreditAppliedMinor { get; init; }
 
+    public long RoundingAdjustmentMinor { get; init; }
+
     public long TotalMinor { get; init; }
 
     public int? AutomaticDiscountBasisPoints { get; init; }

@@ -116,6 +116,8 @@ public sealed partial class SubscriptionFinancialDocumentIssuer
                 TaxRateBasisPoints = purchase.TaxRateBasisPoints,
                 TaxMode = SubscriptionTaxPresentation.Describe(purchase.TaxRateBasisPoints, purchase.TaxMode),
                 TaxAmountMinor = purchase.TaxMinor,
+                RoundingAdjustmentMinor = CurrencyRounding.AdjustmentBetween(
+                    purchase.TotalMinor, purchase.NetMinor + purchase.TaxMinor, purchase.CurrencyCode),
                 TotalMinor = purchase.TotalMinor,
                 PromotionCode = purchase.DiscountCode
             },
