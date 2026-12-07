@@ -120,7 +120,7 @@ public interface ISubscriptionOutboxEventFactory
         string? actorName,
         string correlationId);
 
-    /// <summary>A usage invoice's terminal outcome — charged, or abandoned after every retry.</summary>
+    /// <summary>A usage invoice's terminal outcome — charged, or abandoned because the subscription is no longer live.</summary>
     /// <summary>A credit grant was purchased, granted, moved into, or used up.</summary>
     /// <param name="fromSeatNumber">On a move, the bucket the credits came out of.</param>
     SubscriptionOutboxEvent CreateCreditEvent(

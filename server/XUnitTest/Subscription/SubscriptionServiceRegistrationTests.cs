@@ -39,6 +39,7 @@ public sealed class SubscriptionServiceRegistrationTests
     [InlineData(typeof(ISubscriptionPaymentLinkRepository))]
     [InlineData(typeof(ISubscriptionSimulationRunRepository))]
     [InlineData(typeof(ISubscriptionReportingRepository))]
+    [InlineData(typeof(ISubscriptionChargeLease))]
     public void Repositories_are_singletons(Type serviceType)
     {
         var descriptor = Subscriptions()

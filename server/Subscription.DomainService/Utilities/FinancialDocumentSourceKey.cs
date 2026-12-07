@@ -87,6 +87,17 @@ public static class FinancialDocumentSourceKey
         kind.ToString() +
         (string.IsNullOrWhiteSpace(reference) ? string.Empty : $":{reference}");
 
+    /// <summary>
+    /// A usage overage that was paid as part of an outstanding settlement (spec 009 Amendment 1).
+    /// </summary>
+    /// <remarks>
+    /// Not keyed on the payment: one settlement payment can pay several usage periods, and each gets
+    /// its own document. A usage period is invoiced once, so the period is the key.
+    /// </remarks>
+    public static string ForSettledUsage(string subscriptionId, string periodKey) =>
+        $"settled-usage:{Require(subscriptionId, nameof(subscriptionId))}:" +
+        Require(periodKey, nameof(periodKey));
+
     private static string Require(string value, string parameterName) =>
         !string.IsNullOrWhiteSpace(value)
             ? value

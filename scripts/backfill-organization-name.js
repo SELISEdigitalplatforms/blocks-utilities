@@ -11,6 +11,8 @@
 //   db.Subscriptions.updateMany({}, { $unset: { OrganizationName: "" } })
 //
 // Usage (the tenant's DBName and DbConnectionString come from BlocksRootDb.Tenants, keyed by TenantId):
+//   If DbConnectionString starts with "enc:" it is encrypted at rest (Genesis 4.6.9+): connect with the cluster admin
+//   Mongo login instead and add --eval "db = db.getSiblingDB('<DBName>')" before the script.
 //   mongosh "<tenant DbConnectionString>" scripts/backfill-organization-name.js                       # dry run
 //   mongosh "<tenant DbConnectionString>" --eval "const DRY_RUN=false" scripts/backfill-organization-name.js
 

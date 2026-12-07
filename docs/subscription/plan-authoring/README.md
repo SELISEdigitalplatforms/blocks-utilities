@@ -553,10 +553,11 @@ This is the part with real operational consequences:
 
 - It is rated on the **usage clock**, not the fee clock. An annual subscriber who goes over in March
   is charged in March, not next January.
-- A decline retries on its **own** bounded schedule (`UsageRatingMaxAttempts` / `UsageRatingRetryHours`)
-  and is then abandoned — never charged again, never retried further.
-- **It never touches the subscription's `Status`.** A customer whose card is declined for last
-  month's overage keeps everything the fee renewal already paid for.
+- **A decline makes the subscription `PastDue`** (spec 009 Amendment 1). The overage goes into the
+  subscription's outstanding settlement and the normal dunning collects it (`DunningMaxAttempts` /
+  `DunningRetryIntervalHours`); the last failed attempt moves it to `Unpaid` and access stops. With
+  no card on file it goes straight to `Unpaid`. So an annual subscriber can go `PastDue` mid-year
+  purely over unpaid overage.
 - A missed sweep (worker downtime) closes **every** intervening period, not just the most recent.
 - The price's **automatic discount reaches an overage invoice** too. A **volume band does not** — it
   prices units of a quantity item and a meter has none. A **promotional code never** reaches usage
@@ -1223,6 +1224,6 @@ Every one of these saves cleanly and is wrong.
 > **Volume bands are volume. Meter rate tables are graduated.**
 > 7 seats in a 5–10 band → all 7 discounted. 600 excess units → 500 at one rate, 100 at the next.
 
-> **The fee clock and the usage clock are independent, and so are their failures.**
-> A declined overage charge never changes the subscription's status. A declined renewal never
-> touches the allowance.
+> **The fee clock and the usage clock are independent, except when overage goes unpaid.**
+> A declined overage charge makes the subscription `PastDue` and the fee clock's dunning collects it
+> (spec 009 Amendment 1). A declined renewal never touches the allowance.
