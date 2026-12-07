@@ -64,7 +64,7 @@ There is no single place every charge passes through. The two hosted checkouts g
 | # | Path | Rounded at | Rounding stored on |
 |---|---|---|---|
 | 1 | Opening charge (stub, collected annual, prepaid periods) | when `InitialChargeAmountMinor` is frozen in `SubscriptionCreationService`, on the combined amount | the subscription, next to `InitialChargeAmountMinor` |
-| 2 | Renewal and dunning retries | where the renewal builds its `SubscriptionChargeRequest`, after credit | the charge request |
+| 2 | Renewal and dunning retries | where the renewal builds its `SubscriptionChargeRequest`, after credit | the request amount (net, tax and credit stay exact) |
 | 3 | Plan change and quantity change | when `chargeMinor` is decided, before the settlement reservation is stored | the reservation, then the charge request |
 | 4 | Metered usage | when the `SubscriptionUsageInvoice` is built | the usage invoice |
 | 5 | Credit purchase (stored card and hosted checkout) | in `CreditQuoteCalculator`, so `purchase.TotalMinor` is already rounded and the checkout amount check still matches | the credit purchase |
@@ -73,15 +73,17 @@ There is no single place every charge passes through. The two hosted checkouts g
 
 Amounts stored before the release (reservations, pending annual periods, outstanding settlements) keep the value they were stored with and are charged as they are. That matches decision 3. It also avoids a replayed charge under an existing idempotency key arriving with a changed amount, which the payment module would reject.
 
-### Carried to the payment and the document
+### Carried to the document
 
-- `SubscriptionChargeRequest.RoundingAdjustmentMinor` goes to `SubscriptionInvoiceBreakdown` and is stored on the payment as `SubscriptionRoundingAmountMinor`.
-- **Stripe invoice gateway.** It adds a "Rounding" line item when the adjustment is not zero. Its breakdown check becomes `net + tax - credit + rounding == amount`.
-- **`FinancialDocumentAmounts.RoundingAdjustmentMinor`.** The issuer computes `total = net + tax - credit + rounding` on the flat path.
+The charge paths send the rounded amount to the provider and keep the exact net, tax and credit as they are. Nothing new is stored on the payment: the issuer works the rounding out.
+
+- `CurrencyRounding.AdjustmentBetween(paid, exact, currency)` is `paid - exact` when rounding the exact amount gives what was paid, otherwise 0. A payment from before the release, or one that differs for another reason, is never shown as rounding.
+- **`FinancialDocumentAmounts.RoundingAdjustmentMinor`**, also on the document response. On the flat path the issuer sets `total = net + tax - credit + rounding`.
 - **Settlement documents.** `SettlementAmountsOf` takes the rounding off the paid amount before splitting the rest into net and tax, so the rounding is never folded into VAT.
-- **Opening invoice.** `RecomposeOpening` and `TotalDueNowMinor` apply the same rounding to their recomputed amount, so they still match the frozen charge and keep the tax lines.
-- **Credit notes.** A full reversal copies the rounding. A partial refund is split proportionally across net, tax and rounding, the same way it splits net and tax today.
-- **PDF.** A "Rounding" row sits between VAT and Invoice total, only when the adjustment is not zero.
+- **Stripe invoice gateway** (step 3). It adds a "Rounding" line item when the request amount differs from `net + tax - credit` by a rounding. Its breakdown check allows that difference.
+- **Opening invoice** (step 4). `RecomposeOpening` and `TotalDueNowMinor` accept a frozen charge that equals the rounded recomputation, so they keep the tax lines.
+- **Credit notes.** A full reversal copies the rounding. A partial refund is split into net and tax only, as today, and shows no rounding: the refunded amount is whatever was refunded.
+- **PDF.** A "Rounding" row sits below VAT and account credit and above the Invoice total, only when the adjustment is not zero.
 
 ### Not changed
 
@@ -93,7 +95,7 @@ Amounts stored before the release (reservations, pending annual periods, outstan
 One PR per step, each to `dev`:
 
 1. `CurrencyRounding` and CHF discount rounding to 0.50 in `ApplyDiscount` and `BuiltInDiscountCalculator.DiscountOn`. The currency is passed in from the callers.
-2. Rounding carried on payment, document amounts, settlement split and credit-note reversals, plus the PDF row. No charge changes yet: the adjustment is always 0, so this step is safe on its own.
+2. Rounding worked out on the document (flat and settlement paths), the full credit-note reversal and the PDF row. No charge changes yet, so every existing payment shows no rounding.
 3. Card charge paths 2 to 5, including the Stripe invoice line item.
 4. The opening charge (path 1), `RecomposeOpening`, and the offline document sources (path 7).
 
