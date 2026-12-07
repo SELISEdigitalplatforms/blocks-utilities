@@ -202,7 +202,7 @@ public sealed class SubscriptionUsageOveragePreviewServiceTests
     [Fact]
     public async Task A_missing_currency_rate_table_returns_a_named_error_rather_than_zero()
     {
-        _subscription.Plan.Meters[0].RateTables[0].CurrencyCode = "EUR";
+        _subscription.Plan.Meters[0].RateTables[0].CurrencyCode = "USD";
 
         var result = await Service().PreviewAsync(NewRequest(100), "corr-1", CancellationToken.None);
 
@@ -407,10 +407,10 @@ public sealed class SubscriptionUsageOveragePreviewServiceTests
         TenantId = TenantId,
         OrganizationId = OrganizationId,
         Status = SubscriptionStatus.Active,
-        CurrencyCode = "CHF",
+        CurrencyCode = "EUR",
         Price = new PriceSnapshot
         {
-            CurrencyCode = "CHF",
+            CurrencyCode = "EUR",
             TaxRateBasisPoints = 770,
             TaxMode = TaxMode.Exclusive
         },
@@ -438,7 +438,7 @@ public sealed class SubscriptionUsageOveragePreviewServiceTests
                     [
                         new MeterRateTable
                         {
-                            CurrencyCode = "CHF",
+                            CurrencyCode = "EUR",
                             Tiers = tiers ?? [new MeterTier { UpToQuantity = null, UnitAmountMinor = 100 }]
                         }
                     ]

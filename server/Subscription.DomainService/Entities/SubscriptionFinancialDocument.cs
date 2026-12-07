@@ -373,6 +373,12 @@ public sealed class FinancialDocumentAmounts
     /// </summary>
     public long CreditAppliedMinor { get; set; }
 
+    /// <summary>
+    /// Spec 012: what rounding the payable amount to CHF 0.50 added (positive) or took off
+    /// (negative). <see cref="TotalMinor"/> is net plus tax less credit plus this.
+    /// </summary>
+    public long RoundingAdjustmentMinor { get; set; }
+
     /// <summary>What was actually charged, or on a credit note what was returned.</summary>
     public long TotalMinor { get; set; }
 

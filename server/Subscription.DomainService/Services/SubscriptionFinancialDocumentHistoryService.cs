@@ -497,6 +497,7 @@ public sealed class SubscriptionFinancialDocumentHistoryService :
                 TaxMode = document.Amounts.TaxMode,
                 TaxAmountMinor = document.Amounts.TaxAmountMinor,
                 CreditAppliedMinor = document.Amounts.CreditAppliedMinor,
+                RoundingAdjustmentMinor = document.Amounts.RoundingAdjustmentMinor,
                 TotalMinor = document.Amounts.TotalMinor,
                 AutomaticDiscountBasisPoints = document.Amounts.AutomaticDiscountBasisPoints,
                 QuantityDiscountBasisPoints = document.Amounts.QuantityDiscountBasisPoints,

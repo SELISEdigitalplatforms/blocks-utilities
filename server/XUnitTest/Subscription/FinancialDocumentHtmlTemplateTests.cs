@@ -128,6 +128,26 @@ public sealed class FinancialDocumentHtmlTemplateTests
     }
 
     [Fact]
+    public void Rounding_is_its_own_row_just_above_the_total()
+    {
+        var html = Render(document =>
+        {
+            document.Amounts.TaxRateBasisPoints = 810;
+            document.Amounts.TaxAmountMinor = 23_516;
+            document.Amounts.RoundingAdjustmentMinor = 11;
+        });
+
+        var rounding = html.IndexOf("Rounding", StringComparison.Ordinal);
+        rounding.Should().BeGreaterThan(html.IndexOf("VAT (8.1%", StringComparison.Ordinal));
+        rounding.Should().BeLessThan(html.LastIndexOf("Invoice total", StringComparison.Ordinal));
+        html.Should().Contain("0.11");
+    }
+
+    [Fact]
+    public void No_rounding_row_when_nothing_was_rounded() =>
+        Render(_ => { }).Should().NotContain("Rounding");
+
+    [Fact]
     public void The_service_period_is_stated_once_in_the_subscribers_own_zone()
     {
         var html = Render(document =>

@@ -451,11 +451,11 @@ public sealed class CalendarAlignedRenewalTests
         OrganizationId = OrganizationId,
         BillingAccountId = "acct-1",
         Status = status,
-        CurrencyCode = "CHF",
+        CurrencyCode = "EUR",
         Plan = new PlanSnapshot { Code = "professional", DisplayName = "Professional" },
         Price = new PriceSnapshot
         {
-            CurrencyCode = "CHF",
+            CurrencyCode = "EUR",
             UnitAmountMinor = 8_900,
             Interval = BillingInterval.Month,
             IntervalCount = 1,

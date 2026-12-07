@@ -921,7 +921,8 @@ public sealed class SubscriptionReportingService : ISubscriptionReportingService
             grossPeriodMinor,
             subscription.Discount,
             subscription.DiscountPeriodsApplied,
-            nowUtc);
+            nowUtc,
+            subscription.CurrencyCode);
 
         return new SubscriptionRunRateEntry(
             subscription.OrganizationId,

@@ -43,11 +43,16 @@ public static class BuiltInDiscountCalculator
         long grossAmountMinor,
         QuantityDiscountOutcome band,
         int? automaticBasisPoints,
-        AutomaticDiscountCombination? combination)
+        AutomaticDiscountCombination? combination,
+        string? currencyCode)
     {
         var automatic = Math.Clamp(automaticBasisPoints ?? 0, 0, FullBasisPoints);
         var bandBasisPoints = Math.Max(0, band.DiscountBasisPoints);
-        var bandDiscount = Math.Max(0, band.DiscountAmountMinor);
+        // Spec 012: a CHF band is rounded to 0.50 like every other CHF discount, and never takes
+        // more than the amount it reduces.
+        var bandDiscount = Math.Min(
+            Math.Max(0, grossAmountMinor),
+            CurrencyRounding.Discount(Math.Max(0, band.DiscountAmountMinor), currencyCode));
 
         if (grossAmountMinor <= 0 || (automatic == 0 && bandDiscount == 0))
         {
@@ -62,8 +67,8 @@ public static class BuiltInDiscountCalculator
 
         if (automatic == 0)
         {
-            // The band alone, with its own arithmetic rather than a recomputation of it: a plan
-            // that priced a band one way before this existed must not start rounding it another.
+            // The band alone, with its own arithmetic rather than a recomputation of it; only the
+            // spec 012 CHF rounding above is applied on top.
             return new BuiltInDiscount(
                 grossAmountMinor,
                 0,
@@ -80,7 +85,7 @@ public static class BuiltInDiscountCalculator
             // author who wrote "8% + 5% = 13%" means; applying them in sequence gives 12.6% and no
             // way to explain the missing 0.4 on an invoice.
             var combined = Math.Min(FullBasisPoints, automatic + bandBasisPoints);
-            var discount = DiscountOn(grossAmountMinor, combined);
+            var discount = DiscountOn(grossAmountMinor, combined, currencyCode);
 
             return new BuiltInDiscount(
                 grossAmountMinor,
@@ -91,7 +96,7 @@ public static class BuiltInDiscountCalculator
                 grossAmountMinor - discount);
         }
 
-        var automaticDiscount = DiscountOn(grossAmountMinor, automatic);
+        var automaticDiscount = DiscountOn(grossAmountMinor, automatic, currencyCode);
 
         // Compared as money, and ties go to the automatic discount. Neither can be consumed the way
         // a promotional code can, so which one wins a tie changes nothing a subscriber can see —
@@ -129,8 +134,10 @@ public static class BuiltInDiscountCalculator
     /// unreasonable.
     /// </para>
     /// </remarks>
-    private static long DiscountOn(long amountMinor, int basisPoints) =>
-        (long)((Int128)amountMinor * basisPoints / FullBasisPoints);
+    private static long DiscountOn(long amountMinor, int basisPoints, string? currencyCode) =>
+        Math.Min(
+            amountMinor,
+            CurrencyRounding.Discount((Int128)amountMinor * basisPoints, FullBasisPoints, currencyCode));
 }
 
 /// <summary>
