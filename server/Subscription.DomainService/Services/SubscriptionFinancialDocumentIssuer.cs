@@ -244,7 +244,16 @@ public sealed partial class SubscriptionFinancialDocumentIssuer : ISubscriptionF
             sourceKey,
             payment.PaymentDate == default ? _time.GetUtcNow().UtcDateTime : payment.PaymentDate,
             amounts,
-            LinesFor(terms, charge.Kind, amounts, subscription, period, opening, usageLines),
+            LinesFor(
+                terms,
+                charge.Kind,
+                amounts,
+                subscription,
+                period,
+                opening,
+                usageLines,
+                payment.SubscriptionSettlement,
+                source?.OccurredAtUtc ?? payment.PaymentDate),
             period,
             terms,
             correlationId,
@@ -928,7 +937,9 @@ public sealed partial class SubscriptionFinancialDocumentIssuer : ISubscriptionF
                 // the usage invoice it was rated into is read the same way, payment or not.
                 kind == SubscriptionChargeKind.Usage
                     ? await MeteredLinesAsync(subscription, terms, source.Period, amounts, cancellationToken)
-                    : null),
+                    : null,
+                source.Settlement,
+                source.OccurredAtUtc),
             source.Period,
             terms,
             correlationId,
@@ -2124,8 +2135,18 @@ public sealed partial class SubscriptionFinancialDocumentIssuer : ISubscriptionF
         SubscriptionDetail? subscription = null,
         FinancialDocumentPeriod? period = null,
         OpeningCharge opening = default,
-        List<FinancialDocumentLine>? usageLines = null)
+        List<FinancialDocumentLine>? usageLines = null,
+        SubscriptionSettlementBreakdown? settlement = null,
+        DateTime changedAtUtc = default)
     {
+        if (chargeKind is SubscriptionChargeKind.PlanChange or
+            SubscriptionChargeKind.QuantityChange &&
+            settlement is not null && period is not null)
+        {
+            return ChangeLines(terms, chargeKind, amounts, settlement, period, changedAtUtc);
+        }
+
+        // A change recorded before its settlement was: the one thing the payment alone can say.
         if (chargeKind is SubscriptionChargeKind.PlanChange or
             SubscriptionChargeKind.QuantityChange)
         {
@@ -2293,6 +2314,99 @@ public sealed partial class SubscriptionFinancialDocumentIssuer : ISubscriptionF
     /// <param name="linePeriod">
     /// The period for the lines' Period column, where it is not the document's own. Null otherwise.
     /// </param>
+    /// <summary>
+    /// A plan or quantity change as two lines: the new terms for the rest of the period, and the
+    /// unused rest of the old terms as a deduction.
+    /// </summary>
+    /// <remarks>
+    /// Both are dated from the change to the end of the period, because that is all the change
+    /// bills; the subscription's whole period on the line read as a charge for days already paid.
+    /// The old terms' value is the settlement's own net figure, and the new terms' is whatever makes
+    /// the two add up to the document's net amount, so the lines agree with the totals to the cent.
+    /// </remarks>
+    private static List<FinancialDocumentLine> ChangeLines(
+        DocumentTerms terms,
+        SubscriptionChargeKind chargeKind,
+        FinancialDocumentAmounts amounts,
+        SubscriptionSettlementBreakdown settlement,
+        FinancialDocumentPeriod period,
+        DateTime changedAtUtc)
+    {
+        // shortcut: an opening-stub upgrade's year (settlement.Annual) is folded into these two lines
+        // and dated to the stub's end; give it lines of its own if such invoices need the year's dates.
+        var outgoingNet = ProratedNetAndTax(settlement.Outgoing).Net +
+            (settlement.Annual is { } annual ? ProratedNetAndTax(annual.Outgoing).Net : 0);
+
+        var remaining = WithLocalDates(new FinancialDocumentPeriod
+        {
+            StartUtc = changedAtUtc > period.StartUtc && changedAtUtc < period.EndUtc
+                ? changedAtUtc
+                : period.StartUtc,
+            EndUtc = period.EndUtc,
+            TimeZoneId = period.TimeZoneId,
+            PeriodKey = period.PeriodKey
+        });
+
+        // One priced unit (seats, users) is what a quantity is counted in; a flat plan is one of
+        // itself. Several priced units have no single quantity, so none is printed.
+        var priced = terms.QuantityItems.Where(item => item.UnitAmountMinor != 0).ToList();
+        var item = priced.Count == 1 ? priced[0] : null;
+        var flat = priced.Count == 0;
+
+        // The old count is not stored: it is the old period's price over the unit price, which holds
+        // only for a quantity change, where the unit price did not change.
+        long? outgoingQuantity = flat
+            ? 1
+            : chargeKind == SubscriptionChargeKind.QuantityChange &&
+              item is { UnitAmountMinor: > 0 } unit &&
+              settlement.Outgoing.GrossAmountMinor % unit.UnitAmountMinor == 0
+                ? settlement.Outgoing.GrossAmountMinor / unit.UnitAmountMinor
+                : null;
+
+        var label = item is not null ? $"{terms.Subject.PlanName} — {item.UnitLabel}" : terms.Subject.PlanName;
+
+        // Says what the deduction is in the customer's words: time they already paid for, up to the
+        // last day it covers. "Unused time on the previous quantity" was read as a mystery charge.
+        var until = remaining.EndUtc == default
+            ? string.Empty
+            : string.Create(
+                CultureInfo.InvariantCulture,
+                $" until {LastDayOf(remaining):dd.MM.yyyy}");
+
+        return
+        [
+            new FinancialDocumentLine
+            {
+                Description = label,
+                Quantity = flat ? 1 : item?.Quantity,
+                UnitAmountMinor = flat ? settlement.Target.GrossAmountMinor : item?.UnitAmountMinor,
+                AmountMinor = amounts.NetSubtotalMinor + outgoingNet,
+                Period = remaining
+            },
+            new FinancialDocumentLine
+            {
+                Description = chargeKind == SubscriptionChargeKind.PlanChange
+                    ? $"Already paid on the previous plan{until}"
+                    : $"Already paid{until}",
+                Quantity = outgoingQuantity,
+                UnitAmountMinor = flat
+                    ? settlement.Outgoing.GrossAmountMinor
+                    : outgoingQuantity is not null ? item?.UnitAmountMinor : null,
+                AmountMinor = -outgoingNet,
+                Period = remaining
+            }
+        ];
+    }
+
+    /// <summary>The last local day a period covers: its end is the first day it no longer does.</summary>
+    private static DateOnly LastDayOf(FinancialDocumentPeriod period)
+    {
+        var start = LocalDay(period.StartUtc, period.TimeZoneId);
+        var end = LocalDay(period.EndUtc, period.TimeZoneId);
+
+        return end > start ? end.AddDays(-1) : start;
+    }
+
     private static List<FinancialDocumentLine> PeriodLines(
         DocumentTerms terms,
         IReadOnlyList<SubscriptionQuantityItem> quantityItems,
