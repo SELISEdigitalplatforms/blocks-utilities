@@ -163,7 +163,7 @@ public sealed class QuantityDiscountCalculatorTests
     private static PriceSnapshot Price() => new()
     {
         UnitAmountMinor = UnitAmount,
-        CurrencyCode = "CHF",
+        CurrencyCode = "EUR",
         QuantityItemKey = "user"
     };
 
@@ -188,7 +188,7 @@ public sealed class QuantityDiscountCalculatorTests
             Plan = plan,
             Price = Price(),
             QuantityItems = Held(10),
-            CurrencyCode = "CHF",
+            CurrencyCode = "EUR",
             Discount = new DiscountTerms
             {
                 Code = "welcome",

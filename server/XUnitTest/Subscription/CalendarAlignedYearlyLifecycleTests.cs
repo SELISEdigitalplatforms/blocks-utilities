@@ -159,11 +159,11 @@ public sealed class CalendarAlignedYearlyLifecycleTests
         var subscription = new SubscriptionDetail
         {
             ItemId = "sub-1",
-            CurrencyCode = "CHF",
+            CurrencyCode = "EUR",
             Plan = new PlanSnapshot { Code = "tier-2", DisplayName = "Tier 2" },
             Price = new PriceSnapshot
             {
-                CurrencyCode = "CHF",
+                CurrencyCode = "EUR",
                 UnitAmountMinor = MonthlyMinor,
                 Interval = BillingInterval.Month,
                 IntervalCount = 1
@@ -226,7 +226,7 @@ public sealed class CalendarAlignedYearlyLifecycleTests
     private static PriceSnapshot YearlySnapshot() => new()
     {
         PriceId = "price-yearly",
-        CurrencyCode = "CHF",
+        CurrencyCode = "EUR",
         UnitAmountMinor = YearlyGrossMinor,
         Interval = BillingInterval.Year,
         IntervalCount = 1,
@@ -243,7 +243,7 @@ public sealed class CalendarAlignedYearlyLifecycleTests
         OrganizationId = OrganizationId,
         BillingAccountId = "acct-1",
         Status = status,
-        CurrencyCode = "CHF",
+        CurrencyCode = "EUR",
         Plan = new PlanSnapshot { Code = "tier-2", DisplayName = "Tier 2" },
         Price = YearlySnapshot(),
         FeeSchedule = new BillingSchedule

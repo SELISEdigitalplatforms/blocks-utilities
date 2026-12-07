@@ -93,7 +93,7 @@ public sealed class CalendarAlignedPlanChangeTests
             new PlanSnapshot { Code = "scale", DisplayName = "Scale" },
             new PriceSnapshot
             {
-                CurrencyCode = "CHF",
+                CurrencyCode = "EUR",
                 UnitAmountMinor = 40_000,
                 Interval = BillingInterval.Month,
                 IntervalCount = 1,
@@ -153,7 +153,7 @@ public sealed class CalendarAlignedPlanChangeTests
             new PlanSnapshot { Code = "scale", DisplayName = "Scale" },
             new PriceSnapshot
             {
-                CurrencyCode = "CHF",
+                CurrencyCode = "EUR",
                 UnitAmountMinor = 40_000,
                 Interval = BillingInterval.Month,
                 IntervalCount = 1,
@@ -224,7 +224,7 @@ public sealed class CalendarAlignedPlanChangeTests
             new PlanSnapshot { Code = "scale", DisplayName = "Scale" },
             new PriceSnapshot
             {
-                CurrencyCode = "CHF",
+                CurrencyCode = "EUR",
                 UnitAmountMinor = 1_200_000,
                 Interval = BillingInterval.Year,
                 IntervalCount = 1,
@@ -264,11 +264,11 @@ public sealed class CalendarAlignedPlanChangeTests
         var subscription = new SubscriptionDetail
         {
             ItemId = "sub-1",
-            CurrencyCode = "CHF",
+            CurrencyCode = "EUR",
             Plan = new PlanSnapshot { Code = "professional", DisplayName = "Professional" },
             Price = new PriceSnapshot
             {
-                CurrencyCode = "CHF",
+                CurrencyCode = "EUR",
                 UnitAmountMinor = 15_000,
                 Interval = BillingInterval.Month,
                 IntervalCount = 1,
@@ -283,7 +283,7 @@ public sealed class CalendarAlignedPlanChangeTests
             new PlanSnapshot { Code = "scale", DisplayName = "Scale" },
             new PriceSnapshot
             {
-                CurrencyCode = "CHF",
+                CurrencyCode = "EUR",
                 UnitAmountMinor = 40_000,
                 Interval = BillingInterval.Month,
                 IntervalCount = 1,
@@ -314,11 +314,11 @@ public sealed class CalendarAlignedPlanChangeTests
         var subscription = new SubscriptionDetail
         {
             ItemId = "sub-1",
-            CurrencyCode = "CHF",
+            CurrencyCode = "EUR",
             Plan = new PlanSnapshot { Code = "professional", DisplayName = "Professional" },
             Price = new PriceSnapshot
             {
-                CurrencyCode = "CHF",
+                CurrencyCode = "EUR",
                 UnitAmountMinor = 15_000,
                 Interval = BillingInterval.Month,
                 IntervalCount = 1,
@@ -333,7 +333,7 @@ public sealed class CalendarAlignedPlanChangeTests
             new PlanSnapshot { Code = "scale", DisplayName = "Scale" },
             new PriceSnapshot
             {
-                CurrencyCode = "CHF",
+                CurrencyCode = "EUR",
                 UnitAmountMinor = 40_000,
                 Interval = BillingInterval.Month,
                 IntervalCount = 1,
@@ -362,11 +362,11 @@ public sealed class CalendarAlignedPlanChangeTests
         var subscription = new SubscriptionDetail
         {
             ItemId = "sub-1",
-            CurrencyCode = "CHF",
+            CurrencyCode = "EUR",
             Plan = new PlanSnapshot { Code = "professional", DisplayName = "Professional" },
             Price = new PriceSnapshot
             {
-                CurrencyCode = "CHF",
+                CurrencyCode = "EUR",
                 UnitAmountMinor = 15_000,
                 Interval = BillingInterval.Month,
                 IntervalCount = 1,
@@ -384,7 +384,7 @@ public sealed class CalendarAlignedPlanChangeTests
             new PlanSnapshot { Code = "scale", DisplayName = "Scale" },
             new PriceSnapshot
             {
-                CurrencyCode = "CHF",
+                CurrencyCode = "EUR",
                 UnitAmountMinor = 40_000,
                 Interval = BillingInterval.Month,
                 IntervalCount = 1,
@@ -409,7 +409,7 @@ public sealed class CalendarAlignedPlanChangeTests
             new PlanSnapshot { Code = "scale", DisplayName = "Scale" },
             new PriceSnapshot
             {
-                CurrencyCode = "CHF",
+                CurrencyCode = "EUR",
                 UnitAmountMinor = targetUnitAmountMinor,
                 Interval = BillingInterval.Month,
                 IntervalCount = 1,
@@ -424,11 +424,11 @@ public sealed class CalendarAlignedPlanChangeTests
     private static SubscriptionDetail Subscription() => new()
     {
         ItemId = "sub-1",
-        CurrencyCode = "CHF",
+        CurrencyCode = "EUR",
         Plan = new PlanSnapshot { Code = "professional", DisplayName = "Professional" },
         Price = new PriceSnapshot
         {
-            CurrencyCode = "CHF",
+            CurrencyCode = "EUR",
             UnitAmountMinor = 8_900,
             Interval = BillingInterval.Month,
             IntervalCount = 1

@@ -838,7 +838,7 @@ public sealed class SubscriptionRenewalServiceTests
         subscription.CurrentPeriodEndUtc = new DateTime(2026, 9, 1, 0, 0, 0, DateTimeKind.Utc);
         subscription.Price = new PriceSnapshot
         {
-            CurrencyCode = "CHF",
+            CurrencyCode = "EUR",
             UnitAmountMinor = 14_500,
             QuantityItemKey = "user"
         };
@@ -1100,9 +1100,9 @@ public sealed class SubscriptionRenewalServiceTests
         OrganizationId = OrganizationId,
         BillingAccountId = "acct-1",
         Status = SubscriptionStatus.Unpaid,
-        CurrencyCode = "CHF",
+        CurrencyCode = "EUR",
         Plan = new PlanSnapshot { Code = "professional", DisplayName = "Professional" },
-        Price = new PriceSnapshot { CurrencyCode = "CHF", UnitAmountMinor = 8_900 },
+        Price = new PriceSnapshot { CurrencyCode = "EUR", UnitAmountMinor = 8_900 },
         // Anniversary billing, not calendar-aligned -- the case that has no stub of its own and
         // therefore no help from TryResolveTrialConversion's calendar-only branch. #353 anchors the
         // schedule at the trial's own end, which is what a correct recovery has to reproduce even
@@ -1234,9 +1234,9 @@ public sealed class SubscriptionRenewalServiceTests
         OrganizationId = OrganizationId,
         BillingAccountId = "acct-1",
         Status = status,
-        CurrencyCode = "CHF",
+        CurrencyCode = "EUR",
         Plan = new PlanSnapshot { Code = "professional", DisplayName = "Professional" },
-        Price = new PriceSnapshot { CurrencyCode = "CHF", UnitAmountMinor = 8_900 },
+        Price = new PriceSnapshot { CurrencyCode = "EUR", UnitAmountMinor = 8_900 },
         FeeSchedule = new BillingSchedule
         {
             Interval = BillingInterval.Month,
@@ -1460,7 +1460,7 @@ public sealed class SubscriptionRenewalServiceTests
     private static PendingPlanChange ScheduledChange(DateTime effectiveAtUtc) => new()
     {
         Plan = new PlanSnapshot { Code = "premium", DisplayName = "Premium" },
-        Price = new PriceSnapshot { CurrencyCode = "CHF", UnitAmountMinor = 19_900 },
+        Price = new PriceSnapshot { CurrencyCode = "EUR", UnitAmountMinor = 19_900 },
         QuantityItems = [],
         FeeSchedule = new BillingSchedule
         {
@@ -1556,7 +1556,7 @@ public sealed class SubscriptionRenewalServiceTests
         TenantId = TenantId,
         PaymentStatus = PaymentStatuses.Expired,
         PreciseAmount = 89m,
-        CurrencyCode = "CHF",
+        CurrencyCode = "EUR",
         OrderId = "order-9",
         SubscriptionNetAmountMinor = 8_200,
         SubscriptionTaxAmountMinor = 700
@@ -1566,7 +1566,7 @@ public sealed class SubscriptionRenewalServiceTests
     {
         SettlementId = "settle-1",
         AmountMinor = amountMinor,
-        CurrencyCode = "CHF",
+        CurrencyCode = "EUR",
         OrderId = "order-9",
         FailedPaymentDetailId = "pay-9"
     };
@@ -1575,7 +1575,7 @@ public sealed class SubscriptionRenewalServiceTests
     {
         var minorUnits = new Mock<ICurrencyMinorUnitResolver>();
         long converted = 8_900;
-        minorUnits.Setup(resolver => resolver.TryConvert(89m, "CHF", out converted)).Returns(true);
+        minorUnits.Setup(resolver => resolver.TryConvert(89m, "EUR", out converted)).Returns(true);
 
         return minorUnits;
     }
