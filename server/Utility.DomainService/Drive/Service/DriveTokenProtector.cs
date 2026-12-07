@@ -5,7 +5,7 @@ namespace Utility.DomainService.Drive.Service;
 
 /// <summary>
 /// AES-GCM for refresh tokens at rest, keyed from the Blocks secret
-/// <see cref="DriveOptions.TokenEncryptionKeySecretId"/> names.
+/// <see cref="DriveOptions.TokenEncryptionKeyName"/> names in the calling project.
 /// </summary>
 /// <remarks>
 /// Same payload layout as the payment protector (nonce, then tag, then ciphertext, one base64
