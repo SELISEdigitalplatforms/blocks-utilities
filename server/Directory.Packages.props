@@ -35,7 +35,11 @@
     <PackageVersion Include="Moq" Version="4.20.72" />
     <PackageVersion Include="xunit" Version="2.9.3" />
     <PackageVersion Include="xunit.runner.visualstudio" Version="3.1.4" />
-    <PackageVersion Include="Aspose.Words" Version="25.6.0" />
+    <!-- Exact pin ([..]): our Aspose.Words licence's free-upgrade subscription ended 2025-07-02.
+         Any release after that (25.8.0+, tested) rejects the licence and every converted PDF gets
+         the evaluation watermark. 25.7.0 is the newest that still works. Do not upgrade until the
+         subscription is renewed. -->
+    <PackageVersion Include="Aspose.Words" Version="[25.6.0]" />
     <!-- Aspose.Words pulls SkiaSharp 3.119.0, whose only native-asset dependencies are Win32 and
          macOS. Without this the published Linux image carries the managed SkiaSharp.dll and no
          libSkiaSharp.so behind it, and Aspose segfaults the process the moment it renders a page.
