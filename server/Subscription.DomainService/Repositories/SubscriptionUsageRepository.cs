@@ -474,6 +474,7 @@ public sealed class SubscriptionUsageRepository : ISubscriptionUsageRepository
         string counterId,
         decimal allowance,
         IReadOnlyList<int> retainedThresholds,
+        long? seatsSnapshot,
         CancellationToken cancellationToken)
     {
         var result = await Counters(tenantId).UpdateOneAsync(
@@ -490,10 +491,44 @@ public sealed class SubscriptionUsageRepository : ISubscriptionUsageRepository
             Builders<SubscriptionUsageCounter>.Update
                 .Set(counter => counter.LimitSnapshot, allowance)
                 .Set(counter => counter.NotifiedThresholds, retainedThresholds.ToList())
+                // Spec 013: the seats behind the new allowance, so a later seat increase can raise it.
+                .Set(counter => counter.SeatsSnapshot, seatsSnapshot)
                 .Set(counter => counter.LastUpdatedAtUtc, DateTime.UtcNow),
             cancellationToken: cancellationToken).ConfigureAwait(false);
 
         return result.ModifiedCount == 1;
+    }
+
+    public async Task<SubscriptionUsageCounter?> TryRaiseSeatsAsync(
+        string tenantId,
+        string counterId,
+        long expectedSeats,
+        long newSeats,
+        decimal addedAllowance,
+        IReadOnlyList<int> clearedThresholds,
+        CancellationToken cancellationToken)
+    {
+        var update = Builders<SubscriptionUsageCounter>.Update
+            .Inc(counter => counter.LimitSnapshot, addedAllowance)
+            .Set(counter => counter.SeatsSnapshot, newSeats)
+            .Set(counter => counter.LastUpdatedAtUtc, DateTime.UtcNow);
+
+        if (clearedThresholds.Count > 0)
+        {
+            update = update.PullAll(counter => counter.NotifiedThresholds, clearedThresholds);
+        }
+
+        return await Counters(tenantId).FindOneAndUpdateAsync(
+            Builders<SubscriptionUsageCounter>.Filter.And(
+                Builders<SubscriptionUsageCounter>.Filter.Eq(counter => counter.ItemId, counterId),
+                Builders<SubscriptionUsageCounter>.Filter.Eq(counter => counter.SeatsSnapshot, expectedSeats),
+                Builders<SubscriptionUsageCounter>.Filter.Gt(counter => counter.PeriodEndUtc, DateTime.UtcNow)),
+            update,
+            new FindOneAndUpdateOptions<SubscriptionUsageCounter>
+            {
+                ReturnDocument = ReturnDocument.After
+            },
+            cancellationToken).ConfigureAwait(false);
     }
 
     public async Task<IReadOnlyList<SubscriptionUsageRecord>> ListRecordsAsync(
