@@ -216,6 +216,7 @@ export const DiscountCodeCard = ({
                 tax={quote.tax}
                 totalLabel={t("DISCOUNT_CODE_CARD.TOTAL_DUE_NOW")}
                 totalMinor={quote.totalDueNowMinor}
+                roundingMinor={quote.roundingAdjustmentMinor}
               />
             </div>
 
