@@ -219,7 +219,7 @@ public static class SubscriptionProrationCalculator
             newTaxInclusive,
             newRemainingCost);
 
-        var settled = SettleRawDelta(rawDelta, subscription.CreditBalanceMinor);
+        var settled = SettleRawDelta(rawDelta, subscription.CreditBalanceMinor, subscription.CurrencyCode);
         var breakdown = new ProrationBreakdown(
             outgoing, target, settled.CreditConsumedMinor, settled.NetSettlementMinor);
 
@@ -380,7 +380,7 @@ public static class SubscriptionProrationCalculator
             (targetAnnual.ProratedValueMinor - outgoingAnnual.ProratedValueMinor);
         var combinedRawDelta = stubRawDelta + annualRawDelta + futureRawDelta;
 
-        var settled = SettleRawDelta(combinedRawDelta, subscription.CreditBalanceMinor);
+        var settled = SettleRawDelta(combinedRawDelta, subscription.CreditBalanceMinor, subscription.CurrencyCode);
 
         // Each side's own breakdown carries its raw, pre-credit figure for the invoice to explain
         // — "the stub came to X, the year came to Y" — and reports no credit of its own, since
@@ -453,13 +453,15 @@ public static class SubscriptionProrationCalculator
     /// </para>
     /// </remarks>
     private static (long ChargeMinor, long NewCreditBalanceMinor, long CreditConsumedMinor, long NetSettlementMinor)
-        SettleRawDelta(long rawDelta, long creditBalanceMinor)
+        SettleRawDelta(long rawDelta, long creditBalanceMinor, string? currencyCode)
     {
         var netAfterCredit = rawDelta - creditBalanceMinor;
         var creditConsumedMinor = Math.Clamp(rawDelta, 0, Math.Max(0, creditBalanceMinor));
 
+        // Spec 012: the amount charged is rounded to CHF 0.50 after credit; NetSettlementMinor stays
+        // exact so the invoice can show the difference as rounding.
         return netAfterCredit > 0
-            ? (netAfterCredit, 0, creditConsumedMinor, netAfterCredit)
+            ? (CurrencyRounding.Payable(netAfterCredit, currencyCode).AmountMinor, 0, creditConsumedMinor, netAfterCredit)
             : (0, Math.Min(creditBalanceMinor, -netAfterCredit), creditConsumedMinor, netAfterCredit);
     }
 

@@ -492,6 +492,13 @@ public sealed class SubscriptionRenewalService : ISubscriptionRenewalService
             charge = new PeriodCharge(0, DiscountApplied: false);
         }
 
+        // Spec 012: a CHF amount to pay lands on 0.50. Net, tax and credit stay exact, so the invoice
+        // shows the difference as its own Rounding row.
+        charge = charge with
+        {
+            AmountMinor = CurrencyRounding.Payable(charge.AmountMinor, subscription.CurrencyCode).AmountMinor
+        };
+
         if (openingAnnualPeriod is not null)
         {
             // The period is the one that was quoted, not one derived now. They agree in the

@@ -47,7 +47,8 @@ public static class CreditQuoteCalculator
             gross - discounted.AmountMinor,
             tax.NetAmountMinor,
             tax.TaxAmountMinor,
-            tax.TotalAmountMinor,
+            // Spec 012: what is paid is rounded to CHF 0.50; net and tax stay exact.
+            CurrencyRounding.Payable(tax.TotalAmountMinor, price.CurrencyCode).AmountMinor,
             terms.TaxRateBasisPoints > 0 ? terms.TaxRateBasisPoints : null,
             terms.TaxRateBasisPoints > 0 ? terms.TaxMode ?? TaxMode.Exclusive : null);
     }
@@ -55,7 +56,7 @@ public static class CreditQuoteCalculator
 
 /// <summary>
 /// One credit purchase's figures. <see cref="TotalMinor"/> is <see cref="NetMinor"/> plus
-/// <see cref="TaxMinor"/> by construction, and <see cref="NetMinor"/> plus the tax inside it is
+/// <see cref="TaxMinor"/>, rounded to CHF 0.50 for a CHF price (spec 012), and <see cref="NetMinor"/> plus the tax inside it is
 /// <see cref="GrossMinor"/> less <see cref="DiscountMinor"/>.
 /// </summary>
 public readonly record struct CreditQuote(

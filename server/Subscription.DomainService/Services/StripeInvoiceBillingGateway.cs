@@ -182,11 +182,15 @@ public sealed class StripeInvoiceBillingGateway : ISubscriptionBillingGateway
         // tax, less any banked subscription credit. Use that breakdown only when it reconciles
         // exactly; otherwise retain the single authoritative charge line and let the amount check
         // below fail closed if the provider produces a different total.
+        // Spec 012: a CHF amount rounded to 0.50 differs from that sum by the rounding alone, which
+        // gets its own line so the Stripe invoice still reconciles to the charge.
+        var exactMinor = request.NetAmountMinor + request.TaxAmountMinor - request.CreditConsumedMinor;
+        var roundingMinor = CurrencyRounding.AdjustmentBetween(
+            request.AmountMinor, exactMinor, request.CurrencyCode);
         var canShowBreakdown = request.NetAmountMinor > 0 &&
             request.TaxAmountMinor >= 0 &&
             request.CreditConsumedMinor >= 0 &&
-            request.NetAmountMinor + request.TaxAmountMinor - request.CreditConsumedMinor ==
-            request.AmountMinor;
+            exactMinor + roundingMinor == request.AmountMinor;
         var taxLineMinor = canShowBreakdown ? request.TaxAmountMinor : 0;
         var creditLineMinor = canShowBreakdown ? request.CreditConsumedMinor : 0;
 
@@ -252,6 +256,27 @@ public sealed class StripeInvoiceBillingGateway : ISubscriptionBillingGateway
                 await _invoices.VoidInvoiceAsync(provider, invoice.InvoiceOrItemId!, cancellationToken);
 
                 return Rejected(creditItem, "subscription_invoice_item_failed", correlationId);
+            }
+        }
+
+        if (canShowBreakdown && roundingMinor != 0)
+        {
+            var roundingItem = await _invoices.CreateInvoiceItemAsync(
+                provider,
+                request.ProviderCustomerId!,
+                invoice.InvoiceOrItemId!,
+                roundingMinor,
+                request.CurrencyCode,
+                "Rounding",
+                $"{idempotencyKey}:rounding-item",
+                cancellationToken);
+
+            if (!roundingItem.IsSuccess)
+            {
+                paymentMethodId = string.Empty;
+                await _invoices.VoidInvoiceAsync(provider, invoice.InvoiceOrItemId!, cancellationToken);
+
+                return Rejected(roundingItem, "subscription_invoice_item_failed", correlationId);
             }
         }
 

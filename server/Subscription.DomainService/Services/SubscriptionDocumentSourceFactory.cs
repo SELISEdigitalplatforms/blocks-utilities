@@ -201,6 +201,10 @@ public static class SubscriptionDocumentSourceFactory
             TaxRateBasisPoints = invoice.TaxRateBasisPoints,
             TaxMode = invoice.TaxMode?.ToString(),
             TaxAmountMinor = invoice.TaxAmountMinor,
+            RoundingAdjustmentMinor = CurrencyRounding.AdjustmentBetween(
+                invoice.TotalAmountMinor,
+                invoice.NetAmountMinor + invoice.TaxAmountMinor,
+                invoice.CurrencyCode),
             TotalMinor = invoice.TotalAmountMinor,
             AutomaticDiscountBasisPoints = invoice.AutomaticDiscountBasisPoints
         };
