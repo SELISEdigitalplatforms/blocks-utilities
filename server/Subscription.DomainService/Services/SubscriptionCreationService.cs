@@ -1815,6 +1815,9 @@ public sealed class SubscriptionCreationService : ISubscriptionCreationService
         // the money above it now describe the same charge.
         var fullPeriodCharge = ResolveFullPeriodRenewal(subscription, recurringChargeAtUtc);
 
+        var (renewalPayable, renewalRounding) =
+            CurrencyRounding.Payable(fullPeriodCharge.AmountMinor, subscription.CurrencyCode);
+
         return new SubscriptionPreviewResponse
         {
             CurrencyCode = subscription.CurrencyCode,
@@ -1828,6 +1831,10 @@ public sealed class SubscriptionCreationService : ISubscriptionCreationService
             // The exact expression SubscriptionCheckoutService charges — see its own call to the
             // same method — so this figure and the one actually taken cannot diverge.
             TotalDueNowMinor = SubscriptionAmountCalculator.InitialChargeAmountMinor(subscription),
+            RoundingAdjustmentMinor = CurrencyRounding.AdjustmentBetween(
+                SubscriptionAmountCalculator.InitialChargeAmountMinor(subscription),
+                netSubtotalMinor + taxMinor,
+                subscription.CurrencyCode),
             Prorated = subscription.InitialChargeProrated,
             CoveredDays = subscription.ProrationDays,
             TotalDays = subscription.ProrationTotalDays,
@@ -1835,7 +1842,8 @@ public sealed class SubscriptionCreationService : ISubscriptionCreationService
             // The opening period alone — the stub, when there is one. A prepaid term is in Prepaid.
             PeriodEndUtc = subscription.CurrentPeriodEndUtc,
             NextRenewalAtUtc = nextRenewalAtUtc,
-            NextRenewalAmountMinor = fullPeriodCharge.AmountMinor,
+            // Spec 012: quoted as the renewal will charge it.
+            NextRenewalAmountMinor = renewalPayable,
             NextRenewal = new SubscriptionPreviewRenewalResponse
             {
                 SubtotalMinor = fullPeriodCharge.GrossAmountMinor,
@@ -1845,7 +1853,8 @@ public sealed class SubscriptionCreationService : ISubscriptionCreationService
                     + fullPeriodCharge.PromotionalDiscountMinor,
                 NetSubtotalMinor = fullPeriodCharge.NetAmountMinor,
                 Tax = BuildTaxResponse(subscription.Price, fullPeriodCharge.TaxAmountMinor),
-                TotalMinor = fullPeriodCharge.AmountMinor,
+                RoundingAdjustmentMinor = renewalRounding,
+                TotalMinor = renewalPayable,
                 RenewalAtUtc = recurringChargeAtUtc
             },
             NextCharge = new SubscriptionPreviewNextChargeResponse
