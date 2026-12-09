@@ -18,7 +18,7 @@ env:
   # (Different for each environment)
   # ========================================
   ENVIRONMENT: "prod" # TODO: Set your environment (dev, stg, prod, uat)
-  CLUSTER_NAME: "aks-blocks-prod" # TODO: Set your dev cluster name
+  CLUSTER_NAME: "aks-blocksos-core-prd-chn-01" # TODO: Set your dev cluster name
 
   # ========================================
   # Quality Checks
@@ -287,6 +287,9 @@ jobs:
       SEMANTIC_TAG: ${{ needs.build-client.outputs.semantic_tag }}
       TAG_STRATEGY: ${{ needs.initialization.outputs.tag_strategy }} # Options: "commit" (default), "semantic", or "primary"
       CLUSTER_NAME: ${{ needs.initialization.outputs.cluster_name }}
+      GITOPS_REPO: SELISEdigitalplatforms/AZ-HELM
+      VALUES_PATH_PREFIX: clusters/
+      GITOPS_PUSH_MODE: pull-request
       # GITOPS_BRANCH: "main"
     secrets:
       SELISE_GITHUB_PAT: ${{ secrets.SELISE_GITHUB_PAT }}
@@ -335,6 +338,9 @@ jobs:
       SEMANTIC_TAG: ${{ needs.build-worker.outputs.semantic_tag }}
       TAG_STRATEGY: ${{ needs.initialization.outputs.tag_strategy }}
       CLUSTER_NAME: ${{ needs.initialization.outputs.cluster_name }}
+      GITOPS_REPO: SELISEdigitalplatforms/AZ-HELM
+      VALUES_PATH_PREFIX: clusters/
+      GITOPS_PUSH_MODE: pull-request
       # GITOPS_BRANCH: "main"
     secrets:
       SELISE_GITHUB_PAT: ${{ secrets.SELISE_GITHUB_PAT }}
