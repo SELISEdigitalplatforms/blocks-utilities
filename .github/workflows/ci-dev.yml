@@ -18,7 +18,7 @@ env:
   # (Different for each environment)
   # ========================================
   ENVIRONMENT: "dev" # dev, stg, uat, prod
-  CLUSTER_NAME: "aks-blocks-dev" # TODO: Set your dev cluster name
+  CLUSTER_NAME: "rke2-blocksos-devstg-dev" # TODO: Set your dev cluster name
 
   # ========================================
   # Quality Checks
@@ -248,9 +248,9 @@ jobs:
         BUILD_VERSION=${{ github.sha }}
         ASPNETCORE_ENVIRONMENT=${{ needs.initialization.outputs.environment }}
     secrets:
-      AZURE_CREDENTIALS: ${{ secrets.AZURE_AKS_BLOCKS_CREDENTIALS }}
-      AZURE_CONTAINER_REGISTRY: ${{ secrets.AZURE_BLOCKS_CONTAINER_REGISTRY }}
-      ACR_RESOURCE_GROUP: ${{ secrets.ClUSTER_AKS_BLOCKS_RESOURCE_GROUP }}
+      AZURE_CREDENTIALS: ${{ secrets.AZURE_BLOCKS_CHN_CREDENTIALS }}
+      AZURE_CONTAINER_REGISTRY: ${{ secrets.AZURE_BLOCKS_CHN_CONTAINER_REGISTRY }}
+      ACR_RESOURCE_GROUP: ${{ secrets.BLOCKS_CHN_RESOURCE_GROUP }}
       SELISE_GITHUB_PAT: ${{ secrets.SELISE_GITHUB_PAT }}
 
   # Update GitOps repository
@@ -272,10 +272,13 @@ jobs:
       SEMANTIC_TAG: ${{ needs.build-client.outputs.semantic_tag }}
       TAG_STRATEGY: ${{ needs.initialization.outputs.tag_strategy }} # Options: "commit" (default), "semantic", or "primary"
       CLUSTER_NAME: ${{ needs.initialization.outputs.cluster_name }}
+      GITOPS_REPO: SELISEdigitalplatforms/AZ-HELM
+      VALUES_PATH_PREFIX: clusters/
+      GITOPS_PUSH_MODE: pull-request
       # GITOPS_BRANCH: "main"
     secrets:
       SELISE_GITHUB_PAT: ${{ secrets.SELISE_GITHUB_PAT }}
-      AZURE_CONTAINER_REGISTRY: ${{ secrets.AZURE_BLOCKS_CONTAINER_REGISTRY }}
+      AZURE_CONTAINER_REGISTRY: ${{ secrets.AZURE_BLOCKS_CHN_CONTAINER_REGISTRY }}
 
   # Build and push image
   build-worker:
@@ -299,9 +302,9 @@ jobs:
       BUILD_ARGS: |
         BUILD_VERSION=${{ github.sha }}
     secrets:
-      AZURE_CREDENTIALS: ${{ secrets.AZURE_AKS_BLOCKS_CREDENTIALS }}
-      AZURE_CONTAINER_REGISTRY: ${{ secrets.AZURE_BLOCKS_CONTAINER_REGISTRY }}
-      ACR_RESOURCE_GROUP: ${{ secrets.ClUSTER_AKS_BLOCKS_RESOURCE_GROUP }}
+      AZURE_CREDENTIALS: ${{ secrets.AZURE_BLOCKS_CHN_CREDENTIALS }}
+      AZURE_CONTAINER_REGISTRY: ${{ secrets.AZURE_BLOCKS_CHN_CONTAINER_REGISTRY }}
+      ACR_RESOURCE_GROUP: ${{ secrets.BLOCKS_CHN_RESOURCE_GROUP }}
       SELISE_GITHUB_PAT: ${{ secrets.SELISE_GITHUB_PAT }}
 
   # Update GitOps repository
@@ -323,7 +326,10 @@ jobs:
       SEMANTIC_TAG: ${{ needs.build-worker.outputs.semantic_tag }}
       TAG_STRATEGY: ${{ needs.initialization.outputs.tag_strategy }} # Options: "commit" (default), "semantic", or "primary"
       CLUSTER_NAME: ${{ needs.initialization.outputs.cluster_name }}
+      GITOPS_REPO: SELISEdigitalplatforms/AZ-HELM
+      VALUES_PATH_PREFIX: clusters/
+      GITOPS_PUSH_MODE: pull-request
       # GITOPS_BRANCH: "main"
     secrets:
       SELISE_GITHUB_PAT: ${{ secrets.SELISE_GITHUB_PAT }}
-      AZURE_CONTAINER_REGISTRY: ${{ secrets.AZURE_BLOCKS_CONTAINER_REGISTRY }}
+      AZURE_CONTAINER_REGISTRY: ${{ secrets.AZURE_BLOCKS_CHN_CONTAINER_REGISTRY }}
