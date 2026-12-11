@@ -184,7 +184,7 @@ export async function editBrandingColorsAndSave(page: Page): Promise<void> {
 
 /**
  * Merchant profile: the address section exposes Address, Postal code,
- * City, State or region, Country code and Tax or VAT registration
+ * City, State or region, Country (picked by name since 1ef31b43, #875) and Tax or VAT registration
  * fields. (The merchant-profile address block has no "Second line" field
  * - it differs from the billing-profile block in that respect.)
  */
@@ -193,7 +193,7 @@ export async function verifyAddressAndTaxFieldsVisible(page: Page): Promise<void
   await expect(page.getByLabel("Postal code")).toBeVisible();
   await expect(page.getByLabel("City")).toBeVisible();
   await expect(page.getByLabel("State or region")).toBeVisible();
-  await expect(page.getByLabel("Country code")).toBeVisible();
+  await expect(page.getByRole("combobox", { name: "Country", exact: true })).toBeVisible();
   await expect(page.getByLabel("Tax or VAT registration")).toBeVisible();
 }
 
