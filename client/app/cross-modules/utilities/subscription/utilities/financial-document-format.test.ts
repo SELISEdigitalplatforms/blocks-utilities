@@ -127,6 +127,20 @@ describe("tax label", () => {
   });
 });
 
+describe("rounding row", () => {
+  it("shows the rounding just above the total, and nothing when there is none", () => {
+    const rows = documentAmountRows(
+      amounts({ taxAmountMinor: 8_105, roundingAdjustmentMinor: -5, totalMinor: 108_100 }),
+      "CHF",
+    );
+    const labels = rows.map((row) => row.label);
+
+    expect(labels.slice(-2)).toEqual(["Rounding", "Total"]);
+    expect(plain(rows.at(-2)!.amount)).toContain("-");
+    expect(documentAmountRows(amounts(), "CHF").map((row) => row.label)).not.toContain("Rounding");
+  });
+});
+
 describe("reconciliation", () => {
   it("accepts a document whose parts add up", () => {
     expect(
@@ -148,6 +162,21 @@ describe("reconciliation", () => {
     expect(
       amountsReconcile(amounts({ automaticDiscountMinor: 8_000, netSubtotalMinor: 100_000 })),
     ).toBe(false);
+  });
+
+  it("accepts a CHF 0.50 rounding between net plus tax and the total", () => {
+    // INV-2026-000214: 42,308.10 + 3,426.95 = 45,735.05, charged 45,735.00.
+    expect(
+      amountsReconcile(
+        amounts({
+          grossSubtotalMinor: 4_230_810,
+          netSubtotalMinor: 4_230_810,
+          taxAmountMinor: 342_695,
+          roundingAdjustmentMinor: -5,
+          totalMinor: 4_573_500,
+        }),
+      ),
+    ).toBe(true);
   });
 
   it("rejects one whose net and tax do not reach its total", () => {

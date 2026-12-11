@@ -39,7 +39,7 @@ public sealed class FinancialDocumentHtmlTemplateTests
         // Three promises to the subscriber, three lines. One combined "discount" figure cannot be
         // read back into which of them they actually got. The rate sits in the Discount column, as
         // the reference prints "20%" beside its introductory discount.
-        html.Should().Contain("<td>Automatic price discount</td>");
+        html.Should().Contain("<td>Yearly discount</td>");
         html.Should().Contain("<td class=\"num\">8%</td>");
         html.Should().Contain("<td>Volume discount</td>");
         html.Should().Contain("<td class=\"num\">5%</td>");
@@ -70,9 +70,9 @@ public sealed class FinancialDocumentHtmlTemplateTests
 
         // Priced next to the charge it reduced, not filed away in a second section — and stated
         // once, so a subscriber cannot add the same figure to itself while reconciling the total.
-        html.IndexOf("Automatic price discount", StringComparison.Ordinal)
+        html.IndexOf("Yearly discount", StringComparison.Ordinal)
             .Should().BeLessThan(html.IndexOf("<table class=\"totals\">", StringComparison.Ordinal));
-        html.Should().NotContain("Automatic price discount</th>");
+        html.Should().NotContain("Yearly discount</th>");
     }
 
     [Fact]
@@ -735,7 +735,7 @@ public sealed class FinancialDocumentHtmlTemplateTests
         html.IndexOf("Bill to", StringComparison.Ordinal)
             .Should().BeLessThan(html.IndexOf("Invoice number", StringComparison.Ordinal));
         html.IndexOf("Invoice number", StringComparison.Ordinal)
-            .Should().BeLessThan(html.IndexOf(">Details<", StringComparison.Ordinal));
+            .Should().BeLessThan(html.IndexOf("<th>Description</th>", StringComparison.Ordinal));
     }
 
     [Fact]
