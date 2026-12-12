@@ -156,6 +156,13 @@ export const documentAmountRows = (
     });
   }
 
+  if (amounts.roundingAdjustmentMinor) {
+    rows.push({
+      label: tSubscription("FINANCIAL_DOCUMENT_FORMAT.ROW_ROUNDING"),
+      amount: money(amounts.roundingAdjustmentMinor),
+    });
+  }
+
   rows.push({ label: tSubscription("FINANCIAL_DOCUMENT_FORMAT.ROW_TOTAL"), amount: money(amounts.totalMinor), isTotal: true });
 
   return rows;
@@ -194,7 +201,11 @@ export const amountsReconcile = (amounts: FinancialDocumentAmounts): boolean => 
     amounts.quantityDiscountMinor -
     amounts.promotionalDiscountMinor;
 
-  const total = amounts.netSubtotalMinor + amounts.taxAmountMinor - amounts.creditAppliedMinor;
+  const total =
+    amounts.netSubtotalMinor +
+    amounts.taxAmountMinor -
+    amounts.creditAppliedMinor +
+    (amounts.roundingAdjustmentMinor ?? 0);
 
   return net === amounts.netSubtotalMinor && total === amounts.totalMinor;
 };
