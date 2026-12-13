@@ -108,5 +108,12 @@ public enum SubscriptionWorkType
     /// late. The work key names the payment and the check number; a pending payment schedules the
     /// next check itself.
     /// </remarks>
-    ChargeSettlementWatch = 16
+    ChargeSettlementWatch = 16,
+
+    /// <summary>
+    /// Give every live subscriber on a plan a meter's current "included per seat" setting, after an
+    /// operator saved the plan with "apply to existing subscribers" (spec 013). Same key shape as
+    /// <see cref="PlanCreditTermsPropagation"/>.
+    /// </summary>
+    PlanIncludedPerSeatPropagation = 17
 }

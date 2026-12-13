@@ -92,6 +92,8 @@ public sealed class SubscriptionUsageRepository : ISubscriptionUsageRepository
             Builders<SubscriptionUsageCounter>.Update.SetOnInsert(
                 counter => counter.LimitSnapshot, seed.LimitSnapshot),
             Builders<SubscriptionUsageCounter>.Update.SetOnInsert(
+                counter => counter.SeatsSnapshot, seed.SeatsSnapshot),
+            Builders<SubscriptionUsageCounter>.Update.SetOnInsert(
                 counter => counter.NotifiedThresholds, []),
             // Pushed forward on every write, not set once: a rolling counter has no window whose
             // end could retire it, so its life is measured from the last use it saw.
@@ -145,6 +147,7 @@ public sealed class SubscriptionUsageRepository : ISubscriptionUsageRepository
             .SetOnInsert(counter => counter.PeriodEndUtc, seed.PeriodEndUtc)
             .SetOnInsert(counter => counter.ExpiresAtUtc, seed.ExpiresAtUtc)
             .SetOnInsert(counter => counter.LimitSnapshot, seed.LimitSnapshot)
+            .SetOnInsert(counter => counter.SeatsSnapshot, seed.SeatsSnapshot)
             .SetOnInsert(counter => counter.NotifiedThresholds, []);
 
         // ReturnDocument.After is what makes this an enforcement point rather than a check:
@@ -471,6 +474,7 @@ public sealed class SubscriptionUsageRepository : ISubscriptionUsageRepository
         string counterId,
         decimal allowance,
         IReadOnlyList<int> retainedThresholds,
+        long? seatsSnapshot,
         CancellationToken cancellationToken)
     {
         var result = await Counters(tenantId).UpdateOneAsync(
@@ -487,10 +491,78 @@ public sealed class SubscriptionUsageRepository : ISubscriptionUsageRepository
             Builders<SubscriptionUsageCounter>.Update
                 .Set(counter => counter.LimitSnapshot, allowance)
                 .Set(counter => counter.NotifiedThresholds, retainedThresholds.ToList())
+                // Spec 013: the seats behind the new allowance, so a later seat increase can raise it.
+                .Set(counter => counter.SeatsSnapshot, seatsSnapshot)
                 .Set(counter => counter.LastUpdatedAtUtc, DateTime.UtcNow),
             cancellationToken: cancellationToken).ConfigureAwait(false);
 
         return result.ModifiedCount == 1;
+    }
+
+    public async Task OpenWindowAsync(SubscriptionUsageCounter seed, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(seed);
+
+        try
+        {
+            await Counters(seed.TenantId).UpdateOneAsync(
+                Builders<SubscriptionUsageCounter>.Filter.Eq(counter => counter.ItemId, seed.ItemId),
+                Builders<SubscriptionUsageCounter>.Update
+                    .SetOnInsert(counter => counter.TenantId, seed.TenantId)
+                    .SetOnInsert(counter => counter.OrganizationId, seed.OrganizationId)
+                    .SetOnInsert(counter => counter.SubscriptionId, seed.SubscriptionId)
+                    .SetOnInsert(counter => counter.MeterKey, seed.MeterKey)
+                    .SetOnInsert(counter => counter.SeatNumber, seed.SeatNumber)
+                    .SetOnInsert(counter => counter.PeriodKey, seed.PeriodKey)
+                    .SetOnInsert(counter => counter.PeriodStartUtc, seed.PeriodStartUtc)
+                    .SetOnInsert(counter => counter.PeriodEndUtc, seed.PeriodEndUtc)
+                    .SetOnInsert(counter => counter.ExpiresAtUtc, seed.ExpiresAtUtc)
+                    .SetOnInsert(counter => counter.LimitSnapshot, seed.LimitSnapshot)
+                    .SetOnInsert(counter => counter.SeatsSnapshot, seed.SeatsSnapshot)
+                    .SetOnInsert(counter => counter.Balance, 0m)
+                    .SetOnInsert(counter => counter.AppliedRecordCount, 0L)
+                    .SetOnInsert(counter => counter.NotifiedThresholds, [])
+                    .SetOnInsert(counter => counter.LastUpdatedAtUtc, DateTime.UtcNow),
+                new UpdateOptions { IsUpsert = true },
+                cancellationToken).ConfigureAwait(false);
+        }
+        catch (MongoWriteException exception)
+            when (exception.WriteError?.Category == ServerErrorCategory.DuplicateKey)
+        {
+            // A recording opened it first, at the same frozen figure; that is the outcome wanted.
+        }
+    }
+
+    public async Task<SubscriptionUsageCounter?> TryRaiseSeatsAsync(
+        string tenantId,
+        string counterId,
+        long expectedSeats,
+        long newSeats,
+        decimal addedAllowance,
+        IReadOnlyList<int> clearedThresholds,
+        CancellationToken cancellationToken)
+    {
+        var update = Builders<SubscriptionUsageCounter>.Update
+            .Inc(counter => counter.LimitSnapshot, addedAllowance)
+            .Set(counter => counter.SeatsSnapshot, newSeats)
+            .Set(counter => counter.LastUpdatedAtUtc, DateTime.UtcNow);
+
+        if (clearedThresholds.Count > 0)
+        {
+            update = update.PullAll(counter => counter.NotifiedThresholds, clearedThresholds);
+        }
+
+        return await Counters(tenantId).FindOneAndUpdateAsync(
+            Builders<SubscriptionUsageCounter>.Filter.And(
+                Builders<SubscriptionUsageCounter>.Filter.Eq(counter => counter.ItemId, counterId),
+                Builders<SubscriptionUsageCounter>.Filter.Eq(counter => counter.SeatsSnapshot, expectedSeats),
+                Builders<SubscriptionUsageCounter>.Filter.Gt(counter => counter.PeriodEndUtc, DateTime.UtcNow)),
+            update,
+            new FindOneAndUpdateOptions<SubscriptionUsageCounter>
+            {
+                ReturnDocument = ReturnDocument.After
+            },
+            cancellationToken).ConfigureAwait(false);
     }
 
     public async Task<IReadOnlyList<SubscriptionUsageRecord>> ListRecordsAsync(

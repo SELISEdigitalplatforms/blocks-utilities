@@ -320,6 +320,8 @@ public sealed class SubscriptionWorkScheduler : ISubscriptionWorkScheduler
         SubscriptionWorkType.PlanMeterRatesPropagation => 55,
         // Below money: credit terms only price purchases not yet made.
         SubscriptionWorkType.PlanCreditTermsPropagation => 75,
+        // Beside credit terms: it changes an allowance only from each subscriber's next window.
+        SubscriptionWorkType.PlanIncludedPerSeatPropagation => 75,
         SubscriptionWorkType.UsagePeriodClosure => 60,
         SubscriptionWorkType.OutboxPublication => 70,
         // Last, and deliberately so. Nothing about a document affects entitlement or money, and it

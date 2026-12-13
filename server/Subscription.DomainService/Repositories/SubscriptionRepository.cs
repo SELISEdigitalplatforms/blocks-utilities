@@ -966,6 +966,48 @@ public sealed class SubscriptionRepository : ISubscriptionRepository
         return result.ModifiedCount == 1;
     }
 
+    public async Task<bool> TrySetMeterIncludedPerSeatAsync(
+        string tenantId,
+        string subscriptionId,
+        int expectedVersion,
+        string planId,
+        string meterKey,
+        bool includedPerSeat,
+        string? seatItemKey,
+        CancellationToken cancellationToken)
+    {
+        var update = Builders<SubscriptionDetail>.Update
+            .Set("Plan.Meters.$[meter].IncludedPerSeat", includedPerSeat)
+            .Inc(subscription => subscription.Version, 1)
+            .Set(subscription => subscription.LastUpdatedDateUtc, DateTime.UtcNow);
+
+        List<ArrayFilterDefinition> filters =
+        [
+            new BsonDocumentArrayFilterDefinition<PlanMeter>(new BsonDocument("meter.MeterKey", meterKey))
+        ];
+
+        if (seatItemKey is not null)
+        {
+            // Spec 013 decision 15: the seat count is read from the marked item on the
+            // subscription's own copy, which was made before the plan was marked.
+            update = update
+                .Set("QuantityItems.$[item].CountsMembers", true)
+                .Set("Plan.QuantityItems.$[item].CountsMembers", true);
+            filters.Add(new BsonDocumentArrayFilterDefinition<SubscriptionQuantityItem>(
+                new BsonDocument("item.ItemKey", seatItemKey)));
+        }
+
+        var result = await Subscriptions(tenantId).UpdateOneAsync(
+            Builders<SubscriptionDetail>.Filter.And(
+                VersionedFilter(tenantId, subscriptionId, expectedVersion),
+                Builders<SubscriptionDetail>.Filter.Eq(subscription => subscription.Plan.PlanId, planId)),
+            update,
+            new UpdateOptions { ArrayFilters = filters },
+            cancellationToken);
+
+        return result.ModifiedCount == 1;
+    }
+
     public async Task<bool> TrySetMeterTopUpAsync(
         string tenantId,
         string subscriptionId,

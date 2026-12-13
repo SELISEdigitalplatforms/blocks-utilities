@@ -26,17 +26,84 @@ public static class MeterAllowance
         ArgumentNullException.ThrowIfNull(subscription);
         ArgumentNullException.ThrowIfNull(meter);
 
-        if (subscription.Status != SubscriptionStatus.Trialing ||
-            subscription.Trial is null)
-        {
-            return meter.IncludedQuantity;
-        }
-
-        var grant = subscription.Trial.Grants.Find(candidate =>
-            string.Equals(candidate.MeterKey, meter.MeterKey, StringComparison.Ordinal));
-
-        return grant?.IncludedQuantity ?? meter.IncludedQuantity;
+        return TrialGrantOf(subscription, meter)?.IncludedQuantity ?? PlanQuantity(subscription, meter);
     }
+
+    /// <summary>
+    /// The seats a meter's allowance is multiplied by, or null when it is not: the meter is not
+    /// per seat, a trial grant replaces the plan's amount, or the plan has no single seat item.
+    /// </summary>
+    /// <remarks>
+    /// Frozen onto a window's counter as <see cref="SubscriptionUsageCounter.SeatsSnapshot"/>. A
+    /// null there is what keeps a seat increase from raising a window that was not per seat when
+    /// it opened (spec 013, Amendment 1). A trial grant stays fixed whatever the seats (decision 4).
+    /// </remarks>
+    public static long? SeatsBehind(SubscriptionDetail subscription, PlanMeter meter)
+    {
+        ArgumentNullException.ThrowIfNull(subscription);
+        ArgumentNullException.ThrowIfNull(meter);
+
+        return meter.IncludedPerSeat && TrialGrantOf(subscription, meter) is null
+            ? SeatsOf(subscription)
+            : null;
+    }
+
+    /// <summary>
+    /// The quantity of the one item marked as counting seats, or null when the plan has none or
+    /// several. No unmarked fallback, unlike the seat assignment code: decision 15 of spec 013.
+    /// </summary>
+    public static long? SeatsOf(SubscriptionDetail subscription)
+    {
+        ArgumentNullException.ThrowIfNull(subscription);
+
+        return SeatsOf(subscription.QuantityItems);
+    }
+
+    /// <inheritdoc cref="SeatsOf(SubscriptionDetail)"/>
+    public static long? SeatsOf(IReadOnlyList<SubscriptionQuantityItem> quantities)
+    {
+        ArgumentNullException.ThrowIfNull(quantities);
+
+        var marked = quantities.Where(item => item.CountsMembers).ToList();
+
+        return marked.Count == 1 ? marked[0].Quantity : null;
+    }
+
+    /// <summary>
+    /// The seats a window's allowance stands on: the counter's frozen seats once it is open, else
+    /// the seats it would open with. Null when the window is not per seat.
+    /// </summary>
+    public static long? WindowSeats(
+        SubscriptionDetail subscription,
+        PlanMeter meter,
+        SubscriptionUsageCounter? counter) =>
+        counter is null ? SeatsBehind(subscription, meter) : counter.SeatsSnapshot;
+
+    /// <summary>
+    /// "6 per seat × 2 seats" behind an allowance of 12, for display (spec 013 AC-13); nulls when
+    /// the allowance is not exactly that, such as a window carrying units forward or drawing
+    /// credits, which then shows its total alone.
+    /// </summary>
+    public static (decimal? PerSeat, long? Seats) Breakdown(PlanMeter meter, long? seats, decimal allowance)
+    {
+        ArgumentNullException.ThrowIfNull(meter);
+
+        return meter.IncludedPerSeat && seats is { } count && meter.IncludedQuantity * count == allowance
+            ? (meter.IncludedQuantity, count)
+            : (null, null);
+    }
+
+    /// <summary>The plan's own amount for one window: per seat times the seats, or as authored.</summary>
+    private static decimal PlanQuantity(SubscriptionDetail subscription, PlanMeter meter) =>
+        meter.IncludedPerSeat && SeatsOf(subscription) is { } seats
+            ? meter.IncludedQuantity * seats
+            : meter.IncludedQuantity;
+
+    private static TrialMeterGrant? TrialGrantOf(SubscriptionDetail subscription, PlanMeter meter) =>
+        subscription.Status == SubscriptionStatus.Trialing && subscription.Trial is { } trial
+            ? trial.Grants.Find(candidate =>
+                string.Equals(candidate.MeterKey, meter.MeterKey, StringComparison.Ordinal))
+            : null;
 
     /// <summary>
     /// What the window before this one leaves behind for it.
@@ -86,17 +153,22 @@ public static class MeterAllowance
             return 0;
         }
 
+        var planQuantity = PlanQuantity(subscription, meter);
+
         var unused = previousCounter is null
-            ? meter.IncludedQuantity
-            : (previousCounter.LimitSnapshot ?? meter.IncludedQuantity) - previousCounter.Balance;
+            ? planQuantity
+            : (previousCounter.LimitSnapshot ?? planQuantity) - previousCounter.Balance;
 
         if (unused <= 0)
         {
             return 0;
         }
 
+        // Spec 013: the cap grows with the seats, like the allowance it bounds (decision 3).
+        var seats = meter.IncludedPerSeat ? SeatsOf(subscription) ?? 1 : 1;
+
         return meter.CarryForwardCap is { } cap
-            ? Math.Min(unused, Math.Max(0, cap))
+            ? Math.Min(unused, Math.Max(0, cap * seats))
             : unused;
     }
 

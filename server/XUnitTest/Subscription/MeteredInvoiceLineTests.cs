@@ -153,6 +153,21 @@ public sealed class MeteredInvoiceLineTests
             .EndWith(": usage beyond each place's own allowance (2 places: 200 included, 190 used between them)");
     }
 
+    [Fact]
+    public async Task A_per_seat_overage_line_shows_how_the_included_amount_was_reached()
+    {
+        // Spec 013 AC-13.
+        Subscribed(SingleBandMeter());
+        UsageInvoiced(overageQuantity: 3, amountMinor: 450, includedQuantity: 12, usedQuantity: 15,
+            includedPerSeat: 6, seats: 2);
+        SettledUsageCharge(grossMinor: 450, taxMinor: 36);
+
+        var document = await Issue();
+
+        document!.Lines.Single().Description.Should()
+            .EndWith(": usage beyond the 12 included (6 × 2 seats; 15 used)");
+    }
+
     /// <summary>
     /// A usage invoice rated before the allowance was recorded still says what it is, without
     /// figures it would have to reconstruct from today's plan.
@@ -390,7 +405,9 @@ public sealed class MeteredInvoiceLineTests
         long amountMinor,
         decimal? includedQuantity = null,
         decimal? usedQuantity = null,
-        int? placeCount = null) =>
+        int? placeCount = null,
+        decimal? includedPerSeat = null,
+        long? seats = null) =>
         _usageInvoices
             .Setup(invoices => invoices.GetAsync(
                 TenantId,
@@ -416,6 +433,8 @@ public sealed class MeteredInvoiceLineTests
                         IncludedQuantity = includedQuantity,
                         UsedQuantity = usedQuantity,
                         PlaceCount = placeCount,
+                        IncludedPerSeat = includedPerSeat,
+                        Seats = seats,
                         AmountMinor = amountMinor
                     }
                 ]
