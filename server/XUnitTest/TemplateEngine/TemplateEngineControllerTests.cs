@@ -1,4 +1,6 @@
 using Api.Controllers;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc;
 using Moq;
 using Utility.DomainService.TemplateEngine;
 using Utility.DomainService.TemplateEngine.service;
@@ -40,64 +42,28 @@ namespace XUnitTest.TemplateEngine
             Assert.Same(response, result);
         }
 
+        // GenerateRenderedFile, GenerateRenderedFileBulk and the three filtered-query actions are
+        // turned off: they always answer 403 and never call the template engine service.
         [Fact]
-        public async Task GenerateRenderedFile_Returns_Service_Response()
-        {
-            var request = new GenerateRenderedFileRequest();
-            var response = new GenerateRenderedFileResponse();
-            _templateEngineService.Setup(s => s.GenerateRenderedFileAsync(request)).ReturnsAsync(response);
-
-            var result = await _controller.GenerateRenderedFile(request);
-
-            Assert.Same(response, result);
-        }
+        public void GenerateRenderedFile_ReturnsForbidden() => AssertForbidden(_controller.GenerateRenderedFile());
 
         [Fact]
-        public async Task GenerateRenderedFileBulk_Returns_Service_Response()
-        {
-            var request = new GenerateRenderedFilesBulkRequest();
-            var response = new GenerateRenderedFilesBulkResponse();
-            _templateEngineService.Setup(s => s.GenerateRenderedFilesBulkAsync(request)).ReturnsAsync(response);
-
-            var result = await _controller.GenerateRenderedFileBulk(request);
-
-            Assert.Same(response, result);
-        }
+        public void GenerateRenderedFileBulk_ReturnsForbidden() => AssertForbidden(_controller.GenerateRenderedFileBulk());
 
         [Fact]
-        public async Task CreateFileWithFilteredMongoQuery_Returns_Service_Response()
-        {
-            var request = new CreateFileWithFilteredMongoQueryRequest();
-            var response = new CreateFileWithFilteredMongoQueryResponse();
-            _templateEngineService.Setup(s => s.CreateFileWithFilteredMongoQueryAsync(request)).ReturnsAsync(response);
-
-            var result = await _controller.CreateFileWithFilteredMongoQuery(request);
-
-            Assert.Same(response, result);
-        }
+        public void CreateFileWithFilteredMongoQuery_ReturnsForbidden() => AssertForbidden(_controller.CreateFileWithFilteredMongoQuery());
 
         [Fact]
-        public async Task CreateFileWithFilteredMongoQueryBulk_Returns_Service_Response()
-        {
-            var request = new CreateFileWithFilteredMongoQueryBulkRequest();
-            var response = new CreateFileWithFilteredMongoQueryBulkResponse();
-            _templateEngineService.Setup(s => s.CreateFileWithFilteredMongoQueryBulkAsync(request)).ReturnsAsync(response);
-
-            var result = await _controller.CreateFileWithFilteredMongoQueryBulk(request);
-
-            Assert.Same(response, result);
-        }
+        public void CreateFileWithFilteredMongoQueryBulk_ReturnsForbidden() => AssertForbidden(_controller.CreateFileWithFilteredMongoQueryBulk());
 
         [Fact]
-        public async Task CreateMultipleFileWithFilteredMongoQuery_Returns_Service_Response()
+        public void CreateMultipleFileWithFilteredMongoQuery_ReturnsForbidden() => AssertForbidden(_controller.CreateMultipleFileWithFilteredMongoQuery());
+
+        private void AssertForbidden(IActionResult result)
         {
-            var request = new CreateMultipleFileWithFilteredMongoQueryRequest();
-            var response = new CreateMultipleFileWithFilteredMongoQueryResponse();
-            _templateEngineService.Setup(s => s.CreateMultipleFileWithFilteredMongoQueryAsync(request)).ReturnsAsync(response);
-
-            var result = await _controller.CreateMultipleFileWithFilteredMongoQuery(request);
-
-            Assert.Same(response, result);
+            var status = Assert.IsType<StatusCodeResult>(result);
+            Assert.Equal(StatusCodes.Status403Forbidden, status.StatusCode);
+            _templateEngineService.VerifyNoOtherCalls();
         }
     }
 }

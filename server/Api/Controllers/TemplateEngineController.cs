@@ -63,91 +63,43 @@ namespace Api.Controllers
             return await _templateEngineService.RenderWithJsonBulkAsync(request);
         }
 
-        /// <summary>
-        /// Generate rendered file from template using entity data
-        /// </summary>
-        /// <remarks>
-        /// <param name="request"></param> Request parameters:
-        /// 
-        /// FileId: ID for the output file
-        /// TemplateFileId: ID of the template to use
-        /// EntityIdentifierList: List of entities to fetch data from
-        /// MetaDataList: Additional metadata for rendering
-        /// ProjectKey: Project key for multi-tenancy
-        /// </remarks>
-        /// <returns>GenerateRenderedFileResponse</returns>
-        [HttpPost]
-        [Authorize]
-        public async Task<GenerateRenderedFileResponse> GenerateRenderedFile([FromBody] GenerateRenderedFileRequest request)
-        {
-            return await _templateEngineService.GenerateRenderedFileAsync(request);
-        }
+        // The five actions below are turned off: each one always answers 403 and never reaches
+        // the template engine service. RenderWithJSON and RenderWithJSONBulk above stay on.
 
         /// <summary>
-        /// Generate multiple rendered files in bulk
+        /// Turned off. Always answers 403.
         /// </summary>
-        /// <remarks>
-        /// <param name="request"></param> Bulk request with multiple file generation requests
-        /// </remarks>
-        /// <returns>GenerateRenderedFilesBulkResponse</returns>
         [HttpPost]
         [Authorize]
-        public async Task<GenerateRenderedFilesBulkResponse> GenerateRenderedFileBulk([FromBody] GenerateRenderedFilesBulkRequest request)
-        {
-            return await _templateEngineService.GenerateRenderedFilesBulkAsync(request);
-        }
+        public IActionResult GenerateRenderedFile() => StatusCode(StatusCodes.Status403Forbidden);
 
         /// <summary>
-        /// Create file with filtered MongoDB query
+        /// Turned off. Always answers 403.
         /// </summary>
-        /// <remarks>
-        /// <param name="request"></param> Request parameters:
-        /// 
-        /// FileId: Output file ID
-        /// TemplateFileId: Template to use
-        /// FilteredMongoQueryDatas: List of MongoDB queries to fetch entity data
-        /// MetaDataList: Additional metadata
-        /// ProjectKey: Project key for multi-tenancy
-        /// </remarks>
-        /// <returns>CreateFileWithFilteredMongoQueryResponse</returns>
         [HttpPost]
         [Authorize]
-        public async Task<CreateFileWithFilteredMongoQueryResponse> CreateFileWithFilteredMongoQuery([FromBody] CreateFileWithFilteredMongoQueryRequest request)
-        {
-            return await _templateEngineService.CreateFileWithFilteredMongoQueryAsync(request);
-        }
+        public IActionResult GenerateRenderedFileBulk() => StatusCode(StatusCodes.Status403Forbidden);
 
         /// <summary>
-        /// Create multiple files with filtered MongoDB queries in bulk
+        /// Turned off. Always answers 403.
         /// </summary>
-        /// <remarks>
-        /// <param name="request"></param> Bulk request with multiple query data
-        /// </remarks>
-        /// <returns>CreateFileWithFilteredMongoQueryBulkResponse</returns>
         [HttpPost]
         [Authorize]
-        public async Task<CreateFileWithFilteredMongoQueryBulkResponse> CreateFileWithFilteredMongoQueryBulk([FromBody] CreateFileWithFilteredMongoQueryBulkRequest request)
-        {
-            return await _templateEngineService.CreateFileWithFilteredMongoQueryBulkAsync(request);
-        }
+        public IActionResult CreateFileWithFilteredMongoQuery() => StatusCode(StatusCodes.Status403Forbidden);
 
         /// <summary>
-        /// Create multiple files based on saved query configurations
+        /// Turned off. Always answers 403.
         /// </summary>
-        /// <remarks>
-        /// <param name="request"></param> Request parameters:
-        /// 
-        /// RequestId: Directory ID containing saved query configurations
-        /// TemplateFileId: Optional template ID to override saved configurations
-        /// ProjectKey: Project key for multi-tenancy
-        /// </remarks>
-        /// <returns>CreateMultipleFileWithFilteredMongoQueryResponse</returns>
         [HttpPost]
         [Authorize]
-        public async Task<CreateMultipleFileWithFilteredMongoQueryResponse> CreateMultipleFileWithFilteredMongoQuery([FromBody] CreateMultipleFileWithFilteredMongoQueryRequest request)
-        {
-            return await _templateEngineService.CreateMultipleFileWithFilteredMongoQueryAsync(request);
-        }
+        public IActionResult CreateFileWithFilteredMongoQueryBulk() => StatusCode(StatusCodes.Status403Forbidden);
+
+        /// <summary>
+        /// Turned off. Always answers 403.
+        /// </summary>
+        [HttpPost]
+        [Authorize]
+        public IActionResult CreateMultipleFileWithFilteredMongoQuery() => StatusCode(StatusCodes.Status403Forbidden);
     }
 }
 
