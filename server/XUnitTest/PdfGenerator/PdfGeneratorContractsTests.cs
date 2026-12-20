@@ -63,10 +63,6 @@ namespace XUnitTest.PdfGenerator
             var command = new CreateFromHtmlUsingTECommand
             {
                 TemplateFileId = "tpl-1",
-                FilteredSqlQueryDatas = new List<GetFilteredSqlQueryData>
-                {
-                    new() { EntityName = "EntityA", FilterQuery = "id=@id", FilterParameters = new Dictionary<string, object> { ["id"] = 5 } }
-                },
                 MetaDataList = new List<PdfMetaData>
                 {
                     new() { Key = "Author", Value = "Tester" }

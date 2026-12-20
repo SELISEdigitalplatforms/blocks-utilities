@@ -40,64 +40,19 @@ namespace XUnitTest.TemplateEngine
             Assert.Same(response, result);
         }
 
+        // The actions that read a collection named in the request (GenerateRenderedFile*,
+        // CreateFileWithFilteredMongoQuery*, CreateMultipleFileWithFilteredMongoQuery) were removed.
+        // Only the render actions, whose data comes from the caller, may exist.
         [Fact]
-        public async Task GenerateRenderedFile_Returns_Service_Response()
+        public void Controller_ExposesOnlyTheRenderActions()
         {
-            var request = new GenerateRenderedFileRequest();
-            var response = new GenerateRenderedFileResponse();
-            _templateEngineService.Setup(s => s.GenerateRenderedFileAsync(request)).ReturnsAsync(response);
+            var actions = typeof(TemplateEngineController)
+                .GetMethods(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.DeclaredOnly)
+                .Select(m => m.Name)
+                .OrderBy(n => n, StringComparer.Ordinal)
+                .ToArray();
 
-            var result = await _controller.GenerateRenderedFile(request);
-
-            Assert.Same(response, result);
-        }
-
-        [Fact]
-        public async Task GenerateRenderedFileBulk_Returns_Service_Response()
-        {
-            var request = new GenerateRenderedFilesBulkRequest();
-            var response = new GenerateRenderedFilesBulkResponse();
-            _templateEngineService.Setup(s => s.GenerateRenderedFilesBulkAsync(request)).ReturnsAsync(response);
-
-            var result = await _controller.GenerateRenderedFileBulk(request);
-
-            Assert.Same(response, result);
-        }
-
-        [Fact]
-        public async Task CreateFileWithFilteredMongoQuery_Returns_Service_Response()
-        {
-            var request = new CreateFileWithFilteredMongoQueryRequest();
-            var response = new CreateFileWithFilteredMongoQueryResponse();
-            _templateEngineService.Setup(s => s.CreateFileWithFilteredMongoQueryAsync(request)).ReturnsAsync(response);
-
-            var result = await _controller.CreateFileWithFilteredMongoQuery(request);
-
-            Assert.Same(response, result);
-        }
-
-        [Fact]
-        public async Task CreateFileWithFilteredMongoQueryBulk_Returns_Service_Response()
-        {
-            var request = new CreateFileWithFilteredMongoQueryBulkRequest();
-            var response = new CreateFileWithFilteredMongoQueryBulkResponse();
-            _templateEngineService.Setup(s => s.CreateFileWithFilteredMongoQueryBulkAsync(request)).ReturnsAsync(response);
-
-            var result = await _controller.CreateFileWithFilteredMongoQueryBulk(request);
-
-            Assert.Same(response, result);
-        }
-
-        [Fact]
-        public async Task CreateMultipleFileWithFilteredMongoQuery_Returns_Service_Response()
-        {
-            var request = new CreateMultipleFileWithFilteredMongoQueryRequest();
-            var response = new CreateMultipleFileWithFilteredMongoQueryResponse();
-            _templateEngineService.Setup(s => s.CreateMultipleFileWithFilteredMongoQueryAsync(request)).ReturnsAsync(response);
-
-            var result = await _controller.CreateMultipleFileWithFilteredMongoQuery(request);
-
-            Assert.Same(response, result);
+            Assert.Equal(new[] { "RenderWithJSON", "RenderWithJSONBulk" }, actions);
         }
     }
 }
