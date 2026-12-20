@@ -6,6 +6,7 @@
     <PackageReference Include="Portable.BouncyCastle" ExcludeAssets="compile" />
     <PackageReference Include="FluentAssertions" />
     <PackageReference Include="JUnitLogger" />
+    <PackageReference Include="Microsoft.AspNetCore.TestHost" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" />
     <PackageReference Include="Moq" />
     <PackageReference Include="xunit" />
