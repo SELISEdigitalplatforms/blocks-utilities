@@ -1,4 +1,6 @@
 using Api.Controllers;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc;
 using Moq;
 using Utility.DomainService.TemplateEngine;
 using Utility.DomainService.TemplateEngine.service;
@@ -40,19 +42,28 @@ namespace XUnitTest.TemplateEngine
             Assert.Same(response, result);
         }
 
-        // The actions that read a collection named in the request (GenerateRenderedFile*,
-        // CreateFileWithFilteredMongoQuery*, CreateMultipleFileWithFilteredMongoQuery) were removed.
-        // Only the render actions, whose data comes from the caller, may exist.
+        // GenerateRenderedFile, GenerateRenderedFileBulk and the three filtered-query actions are
+        // turned off: they always answer 403 and never call the template engine service.
         [Fact]
-        public void Controller_ExposesOnlyTheRenderActions()
-        {
-            var actions = typeof(TemplateEngineController)
-                .GetMethods(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.DeclaredOnly)
-                .Select(m => m.Name)
-                .OrderBy(n => n, StringComparer.Ordinal)
-                .ToArray();
+        public void GenerateRenderedFile_ReturnsForbidden() => AssertForbidden(_controller.GenerateRenderedFile());
 
-            Assert.Equal(new[] { "RenderWithJSON", "RenderWithJSONBulk" }, actions);
+        [Fact]
+        public void GenerateRenderedFileBulk_ReturnsForbidden() => AssertForbidden(_controller.GenerateRenderedFileBulk());
+
+        [Fact]
+        public void CreateFileWithFilteredMongoQuery_ReturnsForbidden() => AssertForbidden(_controller.CreateFileWithFilteredMongoQuery());
+
+        [Fact]
+        public void CreateFileWithFilteredMongoQueryBulk_ReturnsForbidden() => AssertForbidden(_controller.CreateFileWithFilteredMongoQueryBulk());
+
+        [Fact]
+        public void CreateMultipleFileWithFilteredMongoQuery_ReturnsForbidden() => AssertForbidden(_controller.CreateMultipleFileWithFilteredMongoQuery());
+
+        private void AssertForbidden(IActionResult result)
+        {
+            var status = Assert.IsType<StatusCodeResult>(result);
+            Assert.Equal(StatusCodes.Status403Forbidden, status.StatusCode);
+            _templateEngineService.VerifyNoOtherCalls();
         }
     }
 }

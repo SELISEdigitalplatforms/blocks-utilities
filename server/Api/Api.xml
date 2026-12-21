@@ -1833,6 +1833,31 @@
             </remarks>
             <returns>RenderWithJsonBulkResponse</returns>
         </member>
+        <member name="M:Api.Controllers.TemplateEngineController.GenerateRenderedFile">
+            <summary>
+            Turned off. Always answers 403.
+            </summary>
+        </member>
+        <member name="M:Api.Controllers.TemplateEngineController.GenerateRenderedFileBulk">
+            <summary>
+            Turned off. Always answers 403.
+            </summary>
+        </member>
+        <member name="M:Api.Controllers.TemplateEngineController.CreateFileWithFilteredMongoQuery">
+            <summary>
+            Turned off. Always answers 403.
+            </summary>
+        </member>
+        <member name="M:Api.Controllers.TemplateEngineController.CreateFileWithFilteredMongoQueryBulk">
+            <summary>
+            Turned off. Always answers 403.
+            </summary>
+        </member>
+        <member name="M:Api.Controllers.TemplateEngineController.CreateMultipleFileWithFilteredMongoQuery">
+            <summary>
+            Turned off. Always answers 403.
+            </summary>
+        </member>
         <member name="T:Api.Middleware.PaymentCorrelationMiddleware">
             <summary>
             Establishes the ambient correlation id for the whole of a request.

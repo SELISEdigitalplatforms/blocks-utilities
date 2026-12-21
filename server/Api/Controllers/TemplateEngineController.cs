@@ -62,5 +62,43 @@ namespace Api.Controllers
         {
             return await _templateEngineService.RenderWithJsonBulkAsync(request);
         }
+
+        // The five actions below are turned off: each one always answers 403 and never reaches
+        // the template engine service. RenderWithJSON and RenderWithJSONBulk above stay on.
+
+        /// <summary>
+        /// Turned off. Always answers 403.
+        /// </summary>
+        [HttpPost]
+        [Authorize]
+        public IActionResult GenerateRenderedFile() => StatusCode(StatusCodes.Status403Forbidden);
+
+        /// <summary>
+        /// Turned off. Always answers 403.
+        /// </summary>
+        [HttpPost]
+        [Authorize]
+        public IActionResult GenerateRenderedFileBulk() => StatusCode(StatusCodes.Status403Forbidden);
+
+        /// <summary>
+        /// Turned off. Always answers 403.
+        /// </summary>
+        [HttpPost]
+        [Authorize]
+        public IActionResult CreateFileWithFilteredMongoQuery() => StatusCode(StatusCodes.Status403Forbidden);
+
+        /// <summary>
+        /// Turned off. Always answers 403.
+        /// </summary>
+        [HttpPost]
+        [Authorize]
+        public IActionResult CreateFileWithFilteredMongoQueryBulk() => StatusCode(StatusCodes.Status403Forbidden);
+
+        /// <summary>
+        /// Turned off. Always answers 403.
+        /// </summary>
+        [HttpPost]
+        [Authorize]
+        public IActionResult CreateMultipleFileWithFilteredMongoQuery() => StatusCode(StatusCodes.Status403Forbidden);
     }
 }
