@@ -28,8 +28,23 @@ export async function verifyPageHeaderAndRequiredFieldsVisible(page: Page): Prom
   await expect(page.getByLabel("Display name")).toBeVisible();
   await expect(page.getByLabel("Billing contact")).toBeVisible();
   await expect(page.getByLabel("Billing email")).toBeVisible();
-  await expect(page.getByLabel("Country code")).toBeVisible();
+  await expect(countryPicker(page)).toBeVisible();
   await expect(page.getByRole("button", { name: "Save billing profile" })).toBeVisible();
+}
+
+/**
+ * Billing profile: the country is picked by name from the ISO 3166-1 list
+ * (combobox "Country"), not typed as a code. Drift from 1ef31b43 (#875).
+ */
+function countryPicker(page: Page) {
+  return page.getByRole("combobox", { name: "Country", exact: true });
+}
+
+/** Billing profile: picks a country by its listed name, e.g. "Switzerland (CH)". */
+async function pickCountry(page: Page, option: string): Promise<void> {
+  await countryPicker(page).click();
+  await page.getByRole("option", { name: option, exact: true }).click();
+  await expect(countryPicker(page)).toContainText(option);
 }
 
 /**
@@ -51,7 +66,7 @@ export async function verifyIncompleteNoticeSurfacesOrCompleteBadge(page: Page):
 
 /**
  * Billing profile: the address section exposes Address (line 1 + optional
- * line 2), Postal code, City, State or region and Country code fields.
+ * line 2), Postal code, City, State or region and Country fields.
  * The address is optional — "many subscribers have no address to state" —
  * but every input must still render.
  *
@@ -106,8 +121,8 @@ export async function fillRequiredIdentity(page: Page, stamp: string): Promise<v
   await page.getByLabel("Legal name").fill(`E2E Billing Co ${stamp}`);
   await page.getByLabel("Billing contact").fill(`Ada ${stamp}`);
   await page.getByLabel("Billing email").fill(`billing-${stamp}@e2e.example`);
-  // Country code is two-letter ISO 3166-1; "CH" is unlikely to collide with real profiles.
-  await page.getByLabel("Country code").fill("CH");
+  // The country is picked by name and stored as its ISO 3166-1 code (CH).
+  await pickCountry(page, "Switzerland (CH)");
 }
 
 /**
@@ -183,24 +198,37 @@ export async function editOptionalFieldsAndSave(page: Page, stamp: string): Prom
 
 /**
  * Billing profile: an invalid 2-character country code that contains a digit
- * (e.g. "X1") is rejected by the server. The country-code input is capped at
- * 2 characters, and the server-side regex is ^[A-Za-z]{2}$, so a 2-char value
- * with a digit is the cheapest way to exercise the failure path without
- * depending on a specific organisation state.
+ * (e.g. "X1") is rejected by the server. Since 1ef31b43 (#875) the page only
+ * offers ISO 3166-1 countries by name, so the invalid code cannot be picked in
+ * the UI any more; the save request's country code is rewritten to "X1" on its
+ * way out instead, which still exercises the server-side validation
+ * (^[A-Za-z]{2}$ plus the ISO list) and the page's inline error.
  *
  * Restores a valid value at the end so the suite does not leave the profile
  * in a broken state.
  */
 export async function verifyInvalidCountryCodeIsRejected(page: Page): Promise<void> {
-  await page.getByLabel("Country code").fill("X1");
-  await page.getByRole("button", { name: "Save billing profile" }).click();
+  const endpoint = /\/api\/subscription-billing-profile(\?.*)?$/;
+  await page.route(endpoint, async (route) => {
+    const request = route.request();
+    if (request.method() !== "PUT") return route.continue();
+    const body = request.postDataJSON();
+    body.address = { ...(body.address ?? {}), countryCode: "X1" };
+    await route.continue({ postData: JSON.stringify(body) });
+  });
+  try {
+    await pickCountry(page, "Switzerland (CH)");
+    await page.getByRole("button", { name: "Save billing profile" }).click();
 
-  // The page surfaces the server's error inline next to the form.
-  const errorBanner = page.getByTestId("profile-error");
-  await expect(errorBanner).toBeVisible({ timeout: 15_000 });
+    // The page surfaces the server's error inline next to the form.
+    const errorBanner = page.getByTestId("profile-error");
+    await expect(errorBanner).toBeVisible({ timeout: 15_000 });
+  } finally {
+    await page.unroute(endpoint);
+  }
 
   // Restore a valid value so the suite does not leave the profile broken.
-  await page.getByLabel("Country code").fill("CH");
+  await pickCountry(page, "Switzerland (CH)");
   await page.getByRole("button", { name: "Save billing profile" }).click();
   await expect(page.getByTestId("profile-saved")).toBeVisible({ timeout: 15_000 });
 }
