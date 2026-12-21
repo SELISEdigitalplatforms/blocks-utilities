@@ -20,17 +20,7 @@ namespace Utility.DomainService.PdfGenerator
     public class CreateFromHtmlUsingTECommand : CreateFromHtmlCommand
     {
         public string TemplateFileId { get; set; } = string.Empty;
-        public List<GetFilteredSqlQueryData>? FilteredSqlQueryDatas { get; set; }
         public List<PdfMetaData>? MetaDataList { get; set; }
-    }
-
-    [System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
-
-    public class GetFilteredSqlQueryData
-    {
-        public string EntityName { get; set; } = string.Empty;
-        public string? FilterQuery { get; set; }
-        public Dictionary<string, object>? FilterParameters { get; set; }
     }
 
     [System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
