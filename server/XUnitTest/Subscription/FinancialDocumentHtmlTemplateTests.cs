@@ -717,6 +717,24 @@ public sealed class FinancialDocumentHtmlTemplateTests
     }
 
     [Fact]
+    public void The_totals_currency_ends_on_the_price_columns_edge()
+    {
+        // The figure column is the details table's 21 mm Value column, and the currency is
+        // right-aligned in the column before it with the Price cells' 6 px gutter, so "CHF" ends
+        // where a Price figure ends rather than wherever the labels happen to push it.
+        var html = Render();
+
+        html.Should().Contain(
+            "<table class=\"totals\"><colgroup><col><col style=\"width:12mm\">" +
+            "<col style=\"width:21mm\"></colgroup>");
+        html.Should().Contain("<col style=\"width:21mm\"></colgroup>", "the Value column it mirrors");
+        html.Should().Contain(".totals{width:72mm;table-layout:fixed;");
+        html.Should().Contain(".totals td.cur{text-align:right;padding-right:6px;");
+        html.Should().Contain(".lines th.num,.lines td.num{padding-left:4px;padding-right:6px}");
+        html.Should().Contain(".totals td.num{padding-left:4px}");
+    }
+
+    [Fact]
     public void An_untaxed_document_prints_a_vat_row_without_claiming_a_zero_rate()
     {
         var html = Render(document => document.Amounts.TaxRateBasisPoints = null);
