@@ -96,9 +96,10 @@ namespace Utility.DomainService.MagicLink.Service
             // Optional: Search filter for Name and Uri
             if (!string.IsNullOrEmpty(request.SearchText))
             {
+                var searchText = System.Text.RegularExpressions.Regex.Escape(request.SearchText);
                 var searchFilter = filterBuilder.Or(
-                    filterBuilder.Regex("Name", new BsonRegularExpression($".*{request.SearchText}.*", "i")),
-                    filterBuilder.Regex("Uri", new BsonRegularExpression($".*{request.SearchText}.*", "i"))
+                    filterBuilder.Regex("Name", new BsonRegularExpression($".*{searchText}.*", "i")),
+                    filterBuilder.Regex("Uri", new BsonRegularExpression($".*{searchText}.*", "i"))
                 );
                 filters.Add(searchFilter);
             }
