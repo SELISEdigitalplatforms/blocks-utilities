@@ -1925,6 +1925,27 @@
             actually sends.
             </summary>
         </member>
+        <member name="T:Api.Security.RootTenantGuardModeSetting">
+            <summary>
+            Lets configuration set the Genesis root tenant guard mode (<c>Off</c>, <c>Audit</c> or <c>Enforce</c>).
+            <para>
+            Genesis reads the mode only from the <c>RootTenantGuardMode</c> environment variable. This copies
+            <c>RootTenantGuardMode</c> from configuration (appsettings or the service's key-value store document) into that
+            variable, so the mode can be set per environment there. A variable that is already set wins, so the pod
+            environment stays an override. Call it after the key-value store document is added to configuration and before
+            the app is built; the mode is read once, at startup.
+            </para>
+            </summary>
+        </member>
+        <member name="F:Api.Security.RootTenantGuardModeSetting.Key">
+            <summary>The configuration key, the same name as the environment variable Genesis reads.</summary>
+        </member>
+        <member name="M:Api.Security.RootTenantGuardModeSetting.Apply(Microsoft.Extensions.Configuration.IConfiguration,System.Func{System.String,System.String},System.Action{System.String,System.String})">
+            <summary>
+            Copies the configured mode into the environment variable when that variable is not set.
+            Returns the value copied, or <c>null</c> when nothing was copied.
+            </summary>
+        </member>
         <member name="T:Api.Utilities.DocumentConversionApiResults">
             <summary>
             Maps a document-conversion result onto an HTTP response.

@@ -1,6 +1,8 @@
 using Blocks.Genesis;
 using FluentAssertions;
 using Microsoft.Extensions.Configuration;
+using MongoDB.Bson;
+using MongoDB.Bson.Serialization;
 using MongoDB.Driver;
 using Moq;
 using Utility.DomainService.MagicLink;
@@ -357,6 +359,34 @@ namespace XUnitTest.MagicLink
 
             totalCount.Should().Be(0);
             expectProjectKey.Should().BeTrue();
+        }
+
+        [Theory]
+        [InlineData("needle", "needle")]
+        [InlineData("[", @"\[")]
+        [InlineData(".*", @"\.\*")]
+        [InlineData("https://x.test/a?b=1", @"https://x\.test/a\?b=1")]
+        public async Task GetMagicLinksAsync_MatchesTheSearchTextLiterally(string typed, string pattern)
+        {
+            FilterDefinition<Utility.DomainService.MagicLink.Models.MagicLink>? sent = null;
+            var collection = new Mock<IMongoCollection<Utility.DomainService.MagicLink.Models.MagicLink>>();
+            _mockDbContextProvider.Setup(p => p.GetCollection<Utility.DomainService.MagicLink.Models.MagicLink>(It.IsAny<string>(), It.IsAny<string>()))
+                .Returns(collection.Object);
+            collection.Setup(c => c.FindAsync(
+                    It.IsAny<FilterDefinition<Utility.DomainService.MagicLink.Models.MagicLink>>(),
+                    It.IsAny<FindOptions<Utility.DomainService.MagicLink.Models.MagicLink>>(),
+                    It.IsAny<CancellationToken>()))
+                .Callback((FilterDefinition<Utility.DomainService.MagicLink.Models.MagicLink> filter,
+                    FindOptions<Utility.DomainService.MagicLink.Models.MagicLink, Utility.DomainService.MagicLink.Models.MagicLink> _, CancellationToken _) => sent = filter)
+                .ReturnsAsync(CreateCursor(Array.Empty<Utility.DomainService.MagicLink.Models.MagicLink>()).Object);
+
+            await _repository.GetMagicLinksAsync(new GetMagicLinksRequest { ProjectKey = "project-a", PageNumber = 1, PageSize = 2, SearchText = typed });
+
+            var rendered = sent!.Render(new RenderArgs<Utility.DomainService.MagicLink.Models.MagicLink>(
+                BsonSerializer.LookupSerializer<Utility.DomainService.MagicLink.Models.MagicLink>(), BsonSerializer.SerializerRegistry));
+            var expected = new BsonRegularExpression($".*{pattern}.*", "i");
+            rendered["$or"].AsBsonArray.Select(o => o.AsBsonDocument.Elements.Single()).Should()
+                .BeEquivalentTo(new[] { new BsonElement("Name", expected), new BsonElement("Uri", expected) });
         }
 
         [Theory]
