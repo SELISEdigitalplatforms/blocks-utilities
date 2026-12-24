@@ -721,15 +721,16 @@ public sealed class FinancialDocumentHtmlTemplateTests
     {
         // The figure column is the details table's 21 mm Value column, and the currency is
         // right-aligned in the column before it with the Price cells' 6 px gutter, so "CHF" ends
-        // where a Price figure ends rather than wherever the labels happen to push it.
+        // where a Price figure ends rather than wherever the labels happen to push it. The currency
+        // column shrinks to the code, so the label-to-code gap stays the label's 12 px padding.
         var html = Render();
 
         html.Should().Contain(
-            "<table class=\"totals\"><colgroup><col><col style=\"width:12mm\">" +
-            "<col style=\"width:21mm\"></colgroup>");
+            "<table class=\"totals\"><colgroup><col><col><col style=\"width:21mm\"></colgroup>");
         html.Should().Contain("<col style=\"width:21mm\"></colgroup>", "the Value column it mirrors");
-        html.Should().Contain(".totals{width:72mm;table-layout:fixed;");
-        html.Should().Contain(".totals td.cur{text-align:right;padding-right:6px;");
+        html.Should().Contain(".totals{width:72mm;margin-left:auto;");
+        html.Should().Contain(".totals th{text-align:right;font-weight:400;padding:7px 12px 7px 0;");
+        html.Should().Contain(".totals td.cur{text-align:right;width:1%;padding-right:6px;");
         html.Should().Contain(".lines th.num,.lines td.num{padding-left:4px;padding-right:6px}");
         html.Should().Contain(".totals td.num{padding-left:4px}");
     }
