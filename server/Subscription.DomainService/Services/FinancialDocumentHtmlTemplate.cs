@@ -421,16 +421,17 @@ public static class FinancialDocumentHtmlTemplate
         "<col style=\"width:21mm\"></colgroup>";
 
     /// <summary>
-    /// The totals table's column widths: label, currency, figure. The figure column is exactly the
+    /// The totals table's columns: label, currency, figure. The figure column is exactly the
     /// details table's Value column, so the figures stand under the line values and the currency
     /// code, right-aligned in the column before it, ends on the Price column's edge.
     /// </summary>
     /// <remarks>
-    /// The label column takes what is left of <see cref="TotalsWidth"/>; it is wide enough for the
-    /// longest label, "Account credit applied", on one line.
+    /// The currency column shrinks to its code (<c>td.cur</c> is <c>width:1%</c>), so the gap
+    /// between a label and its code stays the label's own padding whatever the code is; the label
+    /// column takes what is left of <see cref="TotalsWidth"/>.
     /// </remarks>
     private const string TotalsColumns =
-        "<colgroup><col><col style=\"width:12mm\"><col style=\"width:21mm\"></colgroup>";
+        "<colgroup><col><col><col style=\"width:21mm\"></colgroup>";
 
     /// <summary>The right-hand 45% of <see cref="ContentWidth"/>, as the totals were always laid out.</summary>
     private const string TotalsWidth = "72mm";
@@ -861,14 +862,13 @@ public static class FinancialDocumentHtmlTemplate
         ".lines th:last-child,.lines td:last-child{padding-right:0}" +
         // Indented to sit under the right-hand half of the line table, which is what makes the
         // totals read as a continuation of it rather than as a second table.
-        // Fixed columns (see TotalsColumns) so no label can move the currency off the Price edge.
-        $".totals{{width:{TotalsWidth};table-layout:fixed;margin-left:auto;margin-top:6px;" +
-        "break-inside:avoid}" +
+        // A 21 mm figure column (see TotalsColumns) so the currency ends on the Price edge.
+        $".totals{{width:{TotalsWidth};margin-left:auto;margin-top:6px;break-inside:avoid}}" +
         ".totals th{text-align:right;font-weight:400;padding:7px 12px 7px 0;white-space:nowrap}" +
         ".totals td{padding:7px 0}" +
         // The same gutters as the details table's figure cells: the code ends where a Price figure
         // ends (6 px inside its column), and a total starts as a Value figure does (4 px in).
-        ".totals td.cur{text-align:right;padding-right:6px;white-space:nowrap}" +
+        ".totals td.cur{text-align:right;width:1%;padding-right:6px;white-space:nowrap}" +
         ".totals td.num{padding-left:4px}" +
         ".totals tr{break-inside:avoid}" +
         ".totals tr.grand th,.totals tr.grand td{font-weight:700;border-top:1px solid #e6e8eb}" +
