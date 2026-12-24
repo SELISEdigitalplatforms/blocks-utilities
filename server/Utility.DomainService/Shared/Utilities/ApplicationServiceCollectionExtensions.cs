@@ -16,9 +16,6 @@ using Utility.DomainService.PdfSignatureValidation.service;
 using Utility.DomainService.MagicLink.Service;
 using Utility.DomainService.MagicLink;
 using DomainService.Storage;
-using DomainService.Configuration;
-using Microsoft.Extensions.Logging;
-using Utility.DomainService.Storage;
 using Storage.DomainService.Services;
 
 namespace DomainService.Utilities
@@ -140,14 +137,6 @@ namespace DomainService.Utilities
 
             // Register Storage Driver Services (required for StorageHelper)
             services.AddTransient<AwsS3CompatibleStorageService>();
-            // Spec 013: a project's platform-managed storage row resolves against the root tenant. Registered
-            // before the driver, whose own TryAdd then keeps this provider; the driver's provider is the inner one.
-            services.AddSingleton<IPlatformStorageRows, PlatformStorageRows>();
-            services.AddSingleton<IStorageConfigurationProvider>(provider => new PlatformManagedStorageConfigurationProvider(
-                ActivatorUtilities.CreateInstance<StorageConfigurationProvider>(provider),
-                provider.GetRequiredService<IPlatformStorageRows>(),
-                provider.GetRequiredService<IStorageSecretAccessor>(),
-                provider.GetRequiredService<ILogger<PlatformManagedStorageConfigurationProvider>>()));
             services.RegisterBlocksStorageServices();
             // Not registered by the driver, but needed to create the directories uploads go into:
             // driver 4.1.2 refuses an upload whose parent directory does not exist.
