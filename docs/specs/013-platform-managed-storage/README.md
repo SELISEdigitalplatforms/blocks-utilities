@@ -1,11 +1,21 @@
 # Spec 013: Platform-managed storage configuration
 
-**Status:** Implemented
+**Status:** Superseded by StorageDriver.OS 4.2.1 (2026-12-24); decorator removed
 **Date:** 2026-12-23
 
 Incident: invoice PDFs of project SELISE AMLC fail on prod since 2026-12-19 with
 `ArgumentNullException: connectionString` out of the storage driver. Five FinancialDocumentDelivery
 work items are dead-lettered.
+
+## Outcome
+
+`SeliseBlocks.StorageDriver.OS` 4.2.1 was published on 2026-12-23 at 16:40 UTC, a few hours after the
+decorator below was written. It is built from blocks-os main and carries the platform-managed branch
+itself (`IsPlatformManaged`, `IPlatformStorageSource`, root-tenant secret read with the forced context).
+Utilities now pins 4.2.1 and the decorator, its row reader and tests are deleted. The driver registers
+`IPlatformStorageSource` itself and reads `RootTenantId` from configuration, which both hosts carry.
+The decorator shipped to dev, stg and main (#934, #935, #936) and was removed by the follow-up PR.
+The rest of this spec records the interim fix and the incident.
 
 ## Problem
 
