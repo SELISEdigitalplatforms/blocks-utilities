@@ -2140,6 +2140,10 @@ public sealed partial class SubscriptionFinancialDocumentIssuer : ISubscriptionF
             { IncludedQuantity: { } included, UsedQuantity: { } used, PlaceCount: { } places } =>
                 $"usage beyond each place's own allowance ({places} {(places == 1 ? "place" : "places")}: " +
                 $"{MeterQuantity.Describe(included)} included, {MeterQuantity.Describe(used)} used between them)",
+            { IncludedQuantity: { } included, UsedQuantity: { } used, IncludedPerSeat: { } perSeat, Seats: { } seats } =>
+                $"usage beyond the {MeterQuantity.Describe(included)} included " +
+                $"({MeterQuantity.Describe(perSeat)} × {seats} {(seats == 1 ? "seat" : "seats")}; " +
+                $"{MeterQuantity.Describe(used)} used)",
             { IncludedQuantity: { } included, UsedQuantity: { } used } =>
                 $"usage beyond the {MeterQuantity.Describe(included)} included " +
                 $"({MeterQuantity.Describe(used)} used)",

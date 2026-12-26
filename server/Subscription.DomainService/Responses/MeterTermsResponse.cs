@@ -49,6 +49,15 @@ public sealed class MeterTermsResponse
     /// <summary>No allowance: use is unlimited and never billed. Included, Remaining and Overage read 0.</summary>
     public bool Unlimited { get; init; }
 
+    /// <summary>The included quantity is per seat; the allowance is it times the seats bought. Spec 013.</summary>
+    public bool IncludedPerSeat { get; init; }
+
+    /// <summary>
+    /// <see cref="IncludedQuantity"/> times this subscription's seats, on a per-seat meter; null
+    /// otherwise. Spec 013.
+    /// </summary>
+    public decimal? IncludedTotal { get; init; }
+
     /// <summary>
     /// What overage costs in this subscription's own currency, or null. Null covers two distinct
     /// cases a client must be able to tell apart from <see cref="OverageAllowed"/> alone:

@@ -40,6 +40,15 @@ public sealed class UsageResponse
 
     public decimal Included { get; init; }
 
+    /// <summary>
+    /// The per-seat amount behind <see cref="Included"/> when it is exactly that times
+    /// <see cref="Seats"/>, for "12 included (6 × 2 seats)" (spec 013); null otherwise.
+    /// </summary>
+    public decimal? IncludedPerSeat { get; init; }
+
+    /// <summary>The seats behind <see cref="Included"/>; see <see cref="IncludedPerSeat"/>.</summary>
+    public long? Seats { get; init; }
+
     public decimal Used { get; init; }
 
     /// <summary>How much of the allowance is left. Never below zero.</summary>

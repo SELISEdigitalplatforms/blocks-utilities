@@ -592,6 +592,7 @@ public sealed class SubscriptionUsageRatingProcessor : ISubscriptionUsageRatingP
             decimal allowance;
             decimal overageQuantity;
             int? places = null;
+            long? seats = null;
 
             if (seated)
             {
@@ -601,6 +602,7 @@ public sealed class SubscriptionUsageRatingProcessor : ISubscriptionUsageRatingP
             else
             {
                 var counter = counters.GetValueOrDefault(meter.MeterKey);
+                seats = MeterAllowance.WindowSeats(subscription, meter, counter);
                 var ledger = await _usage.SummariseLedgerAsync(
                     subscription.TenantId,
                     subscription.ItemId,
@@ -672,6 +674,8 @@ public sealed class SubscriptionUsageRatingProcessor : ISubscriptionUsageRatingP
                 IncludedQuantity = allowance,
                 UsedQuantity = balance,
                 PlaceCount = places,
+                IncludedPerSeat = MeterAllowance.Breakdown(meter, seats, allowance).PerSeat,
+                Seats = MeterAllowance.Breakdown(meter, seats, allowance).Seats,
                 AmountMinor = allocations.TotalAmountMinor
             });
         }

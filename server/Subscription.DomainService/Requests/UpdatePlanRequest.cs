@@ -22,4 +22,11 @@ public sealed class UpdatePlanRequest : PlanDefinitionRequest
     /// anyone already on the current terms is skipped and not emailed.
     /// </summary>
     public bool ApplyCreditTermsToExistingSubscribers { get; set; }
+
+    /// <summary>
+    /// Whether subscribers already on the plan get each meter's current "included per seat"
+    /// setting too (spec 013). Takes effect from each subscriber's next usage window; the running
+    /// window keeps the allowance it has. False by default, like every other plan edit.
+    /// </summary>
+    public bool ApplyIncludedPerSeatToExistingSubscribers { get; set; }
 }
