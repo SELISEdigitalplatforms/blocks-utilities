@@ -31,7 +31,21 @@ public sealed class CreatePlanRequestValidator : AbstractValidator<CreatePlanReq
                 "A user-wise plan selling more than one quantity must mark exactly one of them " +
                 "as the quantity that counts people.")
             .WithErrorCode("subscription_plan_member_quantity_ambiguous");
+
+        // Spec 013. A user-wise plan already gives every seat its own allowance; multiplying it
+        // by the seats again would give each person the whole pool. Checked on update against the
+        // stored scope, which the update request cannot carry.
+        RuleFor(request => request.Meters)
+            .Must(meters => !meters.Any(meter => meter.IncludedPerSeat))
+            .When(request => request.SubscriberScope == SubscriberScope.User)
+            .WithMessage(UserPlanPerSeatMessage)
+            .WithErrorCode(UserPlanPerSeatCode);
     }
+
+    internal const string UserPlanPerSeatCode = "subscription_per_seat_meter_user_plan_invalid";
+
+    internal const string UserPlanPerSeatMessage =
+        "A user-wise plan already gives each seat its own allowance; a meter on it cannot be per seat.";
 
     /// <summary>
     /// Whether exactly one quantity says how many people may hold a seat.

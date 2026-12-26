@@ -135,6 +135,95 @@ public sealed class MeterAllowanceTests
         MeterAllowance.Base(Subscription(), Meter(cap: 400)).Should().Be(1_000);
     }
 
+    // ------------------------------------------------------------------ included per seat (spec 013)
+
+    [Fact]
+    public void A_per_seat_allowance_is_the_included_quantity_times_the_seats()
+    {
+        // AC-1 and AC-2: 6 per seat with 2 seats is 12; the same meter without the flag stays 6.
+        MeterAllowance.Base(Seated(seats: 2), PerSeat(6)).Should().Be(12);
+        MeterAllowance.SeatsBehind(Seated(seats: 2), PerSeat(6)).Should().Be(2);
+
+        var plain = PerSeat(6);
+        plain.IncludedPerSeat = false;
+        MeterAllowance.Base(Seated(seats: 2), plain).Should().Be(6);
+        MeterAllowance.SeatsBehind(Seated(seats: 2), plain).Should().BeNull();
+    }
+
+    [Fact]
+    public void Without_exactly_one_marked_seat_item_nothing_is_multiplied()
+    {
+        // The validator refuses this; an old snapshot must still not multiply by a guess.
+        var unmarked = Seated(seats: 2);
+        unmarked.QuantityItems[0].CountsMembers = false;
+
+        MeterAllowance.Base(unmarked, PerSeat(6)).Should().Be(6);
+        MeterAllowance.SeatsBehind(unmarked, PerSeat(6)).Should().BeNull();
+    }
+
+    [Fact]
+    public void A_trial_grant_stays_fixed_and_the_per_seat_amount_follows_conversion()
+    {
+        // AC-8: 5 seats, trial grant 3: the trial gets 3, the paid plan 30.
+        var trialing = Seated(seats: 5, SubscriptionStatus.Trialing);
+        trialing.Trial = new TrialTerms
+        {
+            StartsAtUtc = Anchor,
+            EndsAtUtc = Anchor.AddDays(14),
+            Grants = [new TrialMeterGrant { MeterKey = "tokens", IncludedQuantity = 3 }]
+        };
+
+        MeterAllowance.Base(trialing, PerSeat(6)).Should().Be(3);
+        MeterAllowance.SeatsBehind(trialing, PerSeat(6)).Should().BeNull(
+            "a window opened on the grant must not be raised by a seat increase");
+
+        trialing.Status = SubscriptionStatus.Active;
+        MeterAllowance.Base(trialing, PerSeat(6)).Should().Be(30);
+    }
+
+    [Fact]
+    public void A_per_seat_carry_and_its_cap_grow_with_the_seats()
+    {
+        // AC-7: 6 per seat, cap 10 per seat, 2 seats, an idle previous window: 12 carries
+        // (cap 20), so the window opens with 24.
+        var meter = PerSeat(6, MeterResetPolicy.CarryForward, cap: 10);
+        var subscription = Seated(seats: 2);
+
+        MeterAllowance.CarriedIn(subscription, meter, Previous(), previousCounter: null).Should().Be(12);
+        (MeterAllowance.Base(subscription, meter) +
+            MeterAllowance.CarriedIn(subscription, meter, Previous(), null)).Should().Be(24);
+
+        // A cap below the remainder bounds it at cap times seats: 2 x 5 = 10 of the 12 unused.
+        meter.CarryForwardCap = 5;
+        MeterAllowance.CarriedIn(subscription, meter, Previous(), Counter(limit: 12, balance: 0))
+            .Should().Be(10);
+    }
+
+    private static SubscriptionDetail Seated(
+        long seats,
+        SubscriptionStatus status = SubscriptionStatus.Active)
+    {
+        var subscription = Subscription(status);
+        subscription.QuantityItems =
+        [
+            new SubscriptionQuantityItem { ItemKey = "seat", UnitLabel = "seat", Quantity = seats, CountsMembers = true }
+        ];
+
+        return subscription;
+    }
+
+    private static PlanMeter PerSeat(
+        decimal included,
+        MeterResetPolicy policy = MeterResetPolicy.Periodic,
+        decimal? cap = null) => new()
+    {
+        MeterKey = "tokens",
+        IncludedQuantity = included,
+        ResetPolicy = policy,
+        CarryForwardCap = cap,
+        IncludedPerSeat = true
+    };
+
     private static SubscriptionDetail Subscription(
         SubscriptionStatus status = SubscriptionStatus.Active) => new()
     {
