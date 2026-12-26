@@ -2278,6 +2278,9 @@ public sealed class UsageRecordingService : IUsageRecordingService
             // Captured when the period opens so a mid-period plan edit cannot re-fire thresholds
             // that have already been reported.
             LimitSnapshot = allowance,
+            // Only on the subscription's own window: a seat's counter on a user-wise plan is never
+            // per seat (refused by the validator), so this is null there anyway.
+            SeatsSnapshot = MeterAllowance.SeatsBehind(subscription, meter),
             PeriodStartUtc = period.StartUtc,
             PeriodEndUtc = period.EndUtc,
             ExpiresAtUtc = meter.ResetPolicy == MeterResetPolicy.Never

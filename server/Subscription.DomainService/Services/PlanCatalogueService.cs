@@ -221,6 +221,16 @@ public sealed class PlanCatalogueService : IPlanCatalogueService
             return archivedRefusal;
         }
 
+        if (plan.SubscriberScope == SubscriberScope.User &&
+            request.Meters.Any(meter => meter.IncludedPerSeat))
+        {
+            return SubscriptionOperationResult<PlanResponse>.Failure(
+                PaymentFailureKind.Validation,
+                CreatePlanRequestValidator.UserPlanPerSeatCode,
+                CreatePlanRequestValidator.UserPlanPerSeatMessage,
+                correlationId);
+        }
+
         // Allowed with subscribers on it. Each of them bills from the snapshot copied at signup, so
         // this edit becomes the next version for whoever subscribes next and reaches nobody
         // already on the plan. The version being replaced is kept first, read-only.
@@ -1792,6 +1802,7 @@ public sealed class PlanCatalogueService : IPlanCatalogueService
                 CarryForwardCap = meter.CarryForwardCap,
                 OverageAllowed = meter.OverageAllowed,
                 Unlimited = meter.Unlimited,
+                IncludedPerSeat = meter.IncludedPerSeat,
                 // Written to the list only. The single legacy fields are left empty, so a plan
                 // saved from here on never carries two versions of its pace.
                 SubLimits = meter.SubLimits

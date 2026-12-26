@@ -92,6 +92,8 @@ public sealed class SubscriptionUsageRepository : ISubscriptionUsageRepository
             Builders<SubscriptionUsageCounter>.Update.SetOnInsert(
                 counter => counter.LimitSnapshot, seed.LimitSnapshot),
             Builders<SubscriptionUsageCounter>.Update.SetOnInsert(
+                counter => counter.SeatsSnapshot, seed.SeatsSnapshot),
+            Builders<SubscriptionUsageCounter>.Update.SetOnInsert(
                 counter => counter.NotifiedThresholds, []),
             // Pushed forward on every write, not set once: a rolling counter has no window whose
             // end could retire it, so its life is measured from the last use it saw.
@@ -145,6 +147,7 @@ public sealed class SubscriptionUsageRepository : ISubscriptionUsageRepository
             .SetOnInsert(counter => counter.PeriodEndUtc, seed.PeriodEndUtc)
             .SetOnInsert(counter => counter.ExpiresAtUtc, seed.ExpiresAtUtc)
             .SetOnInsert(counter => counter.LimitSnapshot, seed.LimitSnapshot)
+            .SetOnInsert(counter => counter.SeatsSnapshot, seed.SeatsSnapshot)
             .SetOnInsert(counter => counter.NotifiedThresholds, []);
 
         // ReturnDocument.After is what makes this an enforcement point rather than a check:
