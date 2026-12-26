@@ -2515,6 +2515,46 @@ public sealed class PlanCatalogueServiceTests
     /// exercised the path from the request that authored it.
     /// </remarks>
     [Fact]
+    public async Task Included_per_seat_is_persisted()
+    {
+        var request = NewPlan();
+        request.QuantityItems[0].CountsMembers = true;
+        request.Meters[0].IncludedPerSeat = true;
+
+        await Service().CreatePlanAsync(request, "corr-1", CancellationToken.None);
+
+        _created!.Meters[0].IncludedPerSeat.Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task A_stored_user_wise_plan_cannot_be_edited_to_a_per_seat_meter()
+    {
+        var stored = StoredPlan();
+        stored.SubscriberScope = SubscriberScope.User;
+        StorePlan(stored);
+        var edited = EditedPlan();
+        edited.QuantityItems = [new PlanQuantityItemRequest { ItemKey = "seat", UnitLabel = "seat", CountsMembers = true }];
+        edited.Meters = [new PlanMeterRequest
+        {
+            MeterKey = "screening",
+            DisplayName = "Screenings",
+            UnitLabel = "screening",
+            IncludedQuantity = 500,
+            ThresholdPercents = [80, 100],
+            IncludedPerSeat = true
+        }];
+
+        var result = await Service().UpdatePlanAsync("plan-1", edited, "corr-1", CancellationToken.None);
+
+        result.IsSuccess.Should().BeFalse();
+        result.ErrorCode.Should().Be("subscription_per_seat_meter_user_plan_invalid");
+        _catalogue.Verify(
+            repository => repository.TryUpdatePlanAsync(
+                It.IsAny<string>(), It.IsAny<string>(), It.IsAny<int>(), It.IsAny<Plan>(), It.IsAny<CancellationToken>()),
+            Times.Never);
+    }
+
+    [Fact]
     public async Task A_carry_forward_cap_is_persisted()
     {
         var request = NewPlan();

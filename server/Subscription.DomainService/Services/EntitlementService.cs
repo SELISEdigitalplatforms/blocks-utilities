@@ -24,6 +24,7 @@ public sealed class EntitlementService : IEntitlementService
     private readonly IMeterAllowanceResolver _allowances;
     private readonly ISubscriptionContextResolver _contextResolver;
     private readonly IEntitlementSnapshotCache _cache;
+    private readonly IPerSeatAllowanceRaiser? _seatRaiser;
     private readonly TimeProvider _time;
 
     public EntitlementService(
@@ -33,7 +34,9 @@ public sealed class EntitlementService : IEntitlementService
         IMeterAllowanceResolver allowances,
         ISubscriptionContextResolver contextResolver,
         IEntitlementSnapshotCache cache,
-        TimeProvider? time = null)
+        TimeProvider? time = null,
+        // Optional; without it a raise lost after a seat increase is not caught up here (spec 013).
+        IPerSeatAllowanceRaiser? seatRaiser = null)
     {
         _subscriptions = subscriptions;
         _resolver = resolver;
@@ -41,6 +44,7 @@ public sealed class EntitlementService : IEntitlementService
         _allowances = allowances;
         _contextResolver = contextResolver;
         _cache = cache;
+        _seatRaiser = seatRaiser;
         _time = time ?? TimeProvider.System;
     }
 
@@ -272,13 +276,20 @@ public sealed class EntitlementService : IEntitlementService
                     seat),
                 cancellationToken);
 
+            if (counter is not null && _seatRaiser is not null)
+            {
+                counter = await _seatRaiser.CatchUpAsync(subscription, meter, counter, cancellationToken);
+            }
+
             // Resolved rather than read off the counter. A window that has not recorded
             // anything yet has no counter and no snapshot, and answering with the plan's quantity
             // there advertised a smaller allowance than the usage gate would actually enforce —
             // until the first write seeded the counter, at which point the advertised limit jumped.
             balances[meterKey] = new MeterReading(
                 counter?.Balance ?? 0,
-                meter.ResetPolicy == MeterResetPolicy.CarryForward
+                // A per-seat window reads its own frozen figure too, so a window that opened before
+                // the meter became per seat keeps reporting what it opened with (spec 013).
+                meter.ResetPolicy == MeterResetPolicy.CarryForward || meter.IncludedPerSeat
                     ? await _allowances.EffectiveAsync(
                         subscription, meter, period, counter, cancellationToken, seat)
                     : null);
@@ -419,17 +430,29 @@ public sealed class EntitlementService : IEntitlementService
             return campaignLimit;
         }
 
-        if (subscription.Status != SubscriptionStatus.Trialing ||
-            subscription.Trial is null ||
-            entitlement.MeterKey is not { Length: > 0 } meterKey)
+        if (entitlement.MeterKey is not { Length: > 0 } meterKey)
         {
             return planLimit;
         }
 
-        var grant = subscription.Trial.Grants.Find(candidate =>
+        var grant = subscription.Status == SubscriptionStatus.Trialing
+            ? subscription.Trial?.Grants.Find(candidate =>
+                string.Equals(candidate.MeterKey, meterKey, StringComparison.Ordinal))
+            : null;
+
+        if (grant is not null)
+        {
+            return grant.IncludedQuantity;
+        }
+
+        // Spec 013: a per-seat meter's entitlement is per seat too, so it reports the same total
+        // the usage gate enforces.
+        var meter = subscription.Plan.Meters.Find(candidate =>
             string.Equals(candidate.MeterKey, meterKey, StringComparison.Ordinal));
 
-        return grant?.IncludedQuantity ?? planLimit;
+        return meter is { IncludedPerSeat: true } && MeterAllowance.SeatsOf(subscription) is { } seats
+            ? planLimit * seats
+            : planLimit;
     }
 
     /// <summary>The campaign's temporary cap on this entitlement, while one is in force.</summary>

@@ -89,12 +89,15 @@ public sealed class SubscriptionQuantityChangeService : ISubscriptionQuantityCha
         ISubscriptionWorkScheduler? scheduler = null,
         ISubscriptionFinancialDocumentAnnouncer? announcer = null,
         ISubscriptionFinancialDocumentIssuer? documents = null,
-        ISubscriptionBillingProfileGuard? billingProfile = null)
+        ISubscriptionBillingProfileGuard? billingProfile = null,
+        // Optional like the others above; without it no per-seat window is raised (spec 013).
+        IPerSeatAllowanceRaiser? seatRaiser = null)
     {
         _scheduler = scheduler;
         _announcer = announcer;
         _documents = documents;
         _billingProfile = billingProfile;
+        _seatRaiser = seatRaiser;
         _contextResolver = contextResolver;
         _subscriptions = subscriptions;
         _assignments = assignments;
@@ -120,6 +123,7 @@ public sealed class SubscriptionQuantityChangeService : ISubscriptionQuantityCha
     /// Whether there is anybody to address the increase's invoice to. Optional, like the scheduler.
     /// </summary>
     private readonly ISubscriptionBillingProfileGuard? _billingProfile;
+    private readonly IPerSeatAllowanceRaiser? _seatRaiser;
 
     public Task<SubscriptionOperationResult<QuantityChangeResponse>> PreviewAsync(
         string subscriptionId,
@@ -840,6 +844,11 @@ public sealed class SubscriptionQuantityChangeService : ISubscriptionQuantityCha
             return VersionConflict(correlationId);
         }
 
+        if (_seatRaiser is not null)
+        {
+            await _seatRaiser.RaiseOpenWindowsAsync(subscription, target, correlationId, cancellationToken);
+        }
+
         if (offlineInvoice is not null && _announcer is not null)
         {
             // Only makes the recorded obligation prompt; the repair sweep issues it regardless.
@@ -964,6 +973,12 @@ public sealed class SubscriptionQuantityChangeService : ISubscriptionQuantityCha
         if (promoted && replacementAnnual is not null)
         {
             subscription.PendingAnnualPeriod = replacementAnnual;
+        }
+
+        if (promoted && _seatRaiser is not null)
+        {
+            await _seatRaiser.RaiseOpenWindowsAsync(
+                subscription, reservation.QuantityChange!.RequestedQuantities, correlationId, cancellationToken);
         }
 
         if (promoted && _scheduler is not null)

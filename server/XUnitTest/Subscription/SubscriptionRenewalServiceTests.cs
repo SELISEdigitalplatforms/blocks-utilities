@@ -504,9 +504,9 @@ public sealed class SubscriptionRenewalServiceTests
         _usage
             .Setup(repository => repository.TryResnapshotAllowanceAsync(
                 TenantId, It.IsAny<string>(), It.IsAny<decimal>(), It.IsAny<IReadOnlyList<int>>(),
-                It.IsAny<CancellationToken>()))
+                It.IsAny<long?>(), It.IsAny<CancellationToken>()))
             .Callback((string _, string _, decimal allowance, IReadOnlyList<int> thresholds,
-                CancellationToken _) =>
+                long? _, CancellationToken _) =>
             {
                 resnappedAllowance = allowance;
                 retainedThresholds = thresholds;
@@ -542,7 +542,7 @@ public sealed class SubscriptionRenewalServiceTests
         _usage.Verify(
             repository => repository.TryResnapshotAllowanceAsync(
                 It.IsAny<string>(), It.IsAny<string>(), It.IsAny<decimal>(),
-                It.IsAny<IReadOnlyList<int>>(), It.IsAny<CancellationToken>()),
+                It.IsAny<IReadOnlyList<int>>(), It.IsAny<long?>(), It.IsAny<CancellationToken>()),
             Times.Never);
         scheduler.Verify(
             work => work.ScheduleUsageProjectionRefreshAsync(
@@ -608,8 +608,8 @@ public sealed class SubscriptionRenewalServiceTests
         _usage
             .Setup(repository => repository.TryResnapshotAllowanceAsync(
                 TenantId, It.IsAny<string>(), It.IsAny<decimal>(), It.IsAny<IReadOnlyList<int>>(),
-                It.IsAny<CancellationToken>()))
-            .Callback((string _, string _, decimal allowance, IReadOnlyList<int> _, CancellationToken _) =>
+                It.IsAny<long?>(), It.IsAny<CancellationToken>()))
+            .Callback((string _, string _, decimal allowance, IReadOnlyList<int> _, long? _, CancellationToken _) =>
                 resnappedAllowance = allowance)
             .ReturnsAsync(true);
 
@@ -654,7 +654,7 @@ public sealed class SubscriptionRenewalServiceTests
         _usage.Verify(
             repository => repository.TryResnapshotAllowanceAsync(
                 It.IsAny<string>(), It.IsAny<string>(), It.IsAny<decimal>(),
-                It.IsAny<IReadOnlyList<int>>(), It.IsAny<CancellationToken>()),
+                It.IsAny<IReadOnlyList<int>>(), It.IsAny<long?>(), It.IsAny<CancellationToken>()),
             Times.Never);
     }
 
@@ -675,7 +675,7 @@ public sealed class SubscriptionRenewalServiceTests
         _usage.Verify(
             repository => repository.TryResnapshotAllowanceAsync(
                 It.IsAny<string>(), It.IsAny<string>(), It.IsAny<decimal>(),
-                It.IsAny<IReadOnlyList<int>>(), It.IsAny<CancellationToken>()),
+                It.IsAny<IReadOnlyList<int>>(), It.IsAny<long?>(), It.IsAny<CancellationToken>()),
             Times.Never);
     }
 
@@ -714,8 +714,8 @@ public sealed class SubscriptionRenewalServiceTests
         _usage
             .Setup(repository => repository.TryResnapshotAllowanceAsync(
                 TenantId, It.IsAny<string>(), It.IsAny<decimal>(), It.IsAny<IReadOnlyList<int>>(),
-                It.IsAny<CancellationToken>()))
-            .Callback((string _, string _, decimal allowance, IReadOnlyList<int> _, CancellationToken _) =>
+                It.IsAny<long?>(), It.IsAny<CancellationToken>()))
+            .Callback((string _, string _, decimal allowance, IReadOnlyList<int> _, long? _, CancellationToken _) =>
                 resnappedAllowance = allowance)
             .ReturnsAsync(true);
 
@@ -741,7 +741,7 @@ public sealed class SubscriptionRenewalServiceTests
         _usage.Verify(
             repository => repository.TryResnapshotAllowanceAsync(
                 It.IsAny<string>(), It.IsAny<string>(), It.IsAny<decimal>(),
-                It.IsAny<IReadOnlyList<int>>(), It.IsAny<CancellationToken>()),
+                It.IsAny<IReadOnlyList<int>>(), It.IsAny<long?>(), It.IsAny<CancellationToken>()),
             Times.Never);
         _usage.Verify(
             repository => repository.GetCounterAsync(
