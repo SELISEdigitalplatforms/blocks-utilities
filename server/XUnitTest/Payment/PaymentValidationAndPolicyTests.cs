@@ -152,14 +152,22 @@ public sealed class PaymentValidationAndPolicyTests
     [InlineData("https://192.168.1.10/v72")]
     [InlineData("https://169.254.169.254/v72")]
     [InlineData("https://172.16.0.1/v72")]
+    [InlineData("https://168.63.129.16/v72")]
+    [InlineData("https://100.64.0.1/v72")]
+    [InlineData("https://198.18.0.1/v72")]
+    [InlineData("https://203.0.113.1/v72")]
+    [InlineData("https://[2002:a83f:8110::1]/v72")]
     [InlineData("not-a-url")]
     [InlineData(null)]
     public void Shared_transport_guard_rejects_unsafe_urls(string? url) =>
         SafeHttpsUrl.TryParse(url, out _).Should().BeFalse();
 
-    [Fact]
-    public void Shared_transport_guard_accepts_public_https_urls() =>
-        SafeHttpsUrl.TryParse("https://api.example.com/v72", out _).Should().BeTrue();
+    [Theory]
+    [InlineData("https://api.example.com/v72")]
+    [InlineData("https://8.8.8.8/v72")]
+    [InlineData("https://[2606:4700:4700::1111]/v72")]
+    public void Shared_transport_guard_accepts_public_https_urls(string url) =>
+        SafeHttpsUrl.TryParse(url, out _).Should().BeTrue();
 
     private static MakePaymentRequestValidator CreateValidator() =>
         new(new PaymentProviderCatalog());
