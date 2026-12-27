@@ -166,7 +166,7 @@ namespace Utility.DomainService.PdfGenerator.service
         /// <summary>
         /// Answers one intercepted page request. Inline <c>data:</c> URLs load as usual; a GET for
         /// an http(s) resource is served from <see cref="PublicNetwork.FetchAsync"/>; anything else
-        /// (other methods, <c>file:</c>, non-public hosts, failed downloads) is aborted.
+        /// (embedded pages, other methods, <c>file:</c>, non-public hosts, failed downloads) is aborted.
         /// </summary>
         public static async Task RouteRequestAsync(IRequest request)
         {
@@ -180,7 +180,9 @@ namespace Utility.DomainService.PdfGenerator.service
                     return;
                 }
 
-                var resource = request.Method == HttpMethod.Get
+                // Document = an embedded page (iframe, object): it would print whatever this server
+                // can read into the caller's PDF. The rendered HTML itself never raises a request.
+                var resource = request.Method == HttpMethod.Get && request.ResourceType != ResourceType.Document
                     ? await PublicNetwork.FetchAsync(request.Url, CancellationToken.None)
                     : null;
 

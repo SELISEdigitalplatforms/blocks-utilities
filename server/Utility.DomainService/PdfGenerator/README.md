@@ -237,8 +237,11 @@ connections for them. Images, style sheets, fonts and scripts they reference are
 - `http`/`https` URLs are downloaded through `PublicNetwork.FetchAsync`, and the bytes are handed to the
   renderer. The connection is allowed only when the host resolves to public addresses only (checked
   after DNS, on every redirect), and each resource is limited to 10 MB and 10 seconds.
-- Everything else is dropped: private, loopback and link-local hosts (including the cloud metadata
-  address `169.254.169.254`), `file:` URLs and relative paths, and anything other than a GET.
+- Embedded pages (`<iframe>`, `<object>`, `<embed>`) are dropped even on public hosts, so a caller
+  cannot have this server fetch a page and print it into the PDF.
+- Everything else is dropped: private, loopback, link-local and reserved hosts (including the cloud
+  metadata address `169.254.169.254` and Azure's WireServer `168.63.129.16`), `file:` URLs and relative
+  paths, and anything other than a GET.
 
 Chromium (engine 1) does this through request interception, and is launched with a dead proxy so
 traffic interception never sees (WebSockets, WebRTC) has nowhere to go. Aspose (engine 3 and document
