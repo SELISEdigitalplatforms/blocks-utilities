@@ -31,6 +31,7 @@ public sealed class PdfRendererNetworkTests
     [InlineData("http://127.0.0.1:9/logo.png")]
     [InlineData("http://localhost:9/logo.png")]
     [InlineData("http://169.254.169.254/latest/meta-data/")]
+    [InlineData("http://168.63.129.16/")]
     public async Task Only_public_http_resources_are_fetched(string? location)
     {
         var resource = await PublicNetwork.FetchAsync(location, CancellationToken.None);
@@ -62,6 +63,19 @@ public sealed class PdfRendererNetworkTests
         request.Verify(r => r.AbortAsync(It.IsAny<RequestAbortErrorCode>(), It.IsAny<int?>()), Times.Once);
         request.Verify(r => r.ContinueAsync(It.IsAny<Payload>(), It.IsAny<int?>()), Times.Never,
             "continuing would let Chromium open the connection itself");
+        request.Verify(r => r.RespondAsync(It.IsAny<ResponseData>(), It.IsAny<int?>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task Embedded_pages_are_aborted_even_on_public_hosts()
+    {
+        var request = Request("https://example.com/");
+        request.Setup(r => r.ResourceType).Returns(ResourceType.Document);
+
+        await PuppeteerSharpEngine.RouteRequestAsync(request.Object);
+
+        request.Verify(r => r.AbortAsync(It.IsAny<RequestAbortErrorCode>(), It.IsAny<int?>()), Times.Once,
+            "an iframe would print the page this server fetched into the caller's PDF");
         request.Verify(r => r.RespondAsync(It.IsAny<ResponseData>(), It.IsAny<int?>()), Times.Never);
     }
 
@@ -119,6 +133,7 @@ public sealed class PdfRendererNetworkTests
         var request = new Mock<IRequest>();
         request.Setup(r => r.Url).Returns(location);
         request.Setup(r => r.Method).Returns(method ?? HttpMethod.Get);
+        request.Setup(r => r.ResourceType).Returns(ResourceType.Image);
         return request;
     }
 
