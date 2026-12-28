@@ -31,4 +31,8 @@
 	<PackageReference Include="SeliseBlocks.StorageDriver.OS" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- AsposeLicenseTests reset the process-wide licence state and shorten its retry interval. -->
+    <InternalsVisibleTo Include="XUnitTest" />
+  </ItemGroup>
 </Project>

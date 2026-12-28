@@ -516,67 +516,6 @@
             </remarks>
             <returns>RenderWithJsonBulkResponse</returns>
         </member>
-        <member name="M:Api.Controllers.TemplateEngineController.GenerateRenderedFile(Utility.DomainService.TemplateEngine.GenerateRenderedFileRequest)">
-            <summary>
-            Generate rendered file from template using entity data
-            </summary>
-            <remarks>
-            <param name="request"></param> Request parameters:
-            
-            FileId: ID for the output file
-            TemplateFileId: ID of the template to use
-            EntityIdentifierList: List of entities to fetch data from
-            MetaDataList: Additional metadata for rendering
-            ProjectKey: Project key for multi-tenancy
-            </remarks>
-            <returns>GenerateRenderedFileResponse</returns>
-        </member>
-        <member name="M:Api.Controllers.TemplateEngineController.GenerateRenderedFileBulk(Utility.DomainService.TemplateEngine.GenerateRenderedFilesBulkRequest)">
-            <summary>
-            Generate multiple rendered files in bulk
-            </summary>
-            <remarks>
-            <param name="request"></param> Bulk request with multiple file generation requests
-            </remarks>
-            <returns>GenerateRenderedFilesBulkResponse</returns>
-        </member>
-        <member name="M:Api.Controllers.TemplateEngineController.CreateFileWithFilteredMongoQuery(Utility.DomainService.TemplateEngine.CreateFileWithFilteredMongoQueryRequest)">
-            <summary>
-            Create file with filtered MongoDB query
-            </summary>
-            <remarks>
-            <param name="request"></param> Request parameters:
-            
-            FileId: Output file ID
-            TemplateFileId: Template to use
-            FilteredMongoQueryDatas: List of MongoDB queries to fetch entity data
-            MetaDataList: Additional metadata
-            ProjectKey: Project key for multi-tenancy
-            </remarks>
-            <returns>CreateFileWithFilteredMongoQueryResponse</returns>
-        </member>
-        <member name="M:Api.Controllers.TemplateEngineController.CreateFileWithFilteredMongoQueryBulk(Utility.DomainService.TemplateEngine.CreateFileWithFilteredMongoQueryBulkRequest)">
-            <summary>
-            Create multiple files with filtered MongoDB queries in bulk
-            </summary>
-            <remarks>
-            <param name="request"></param> Bulk request with multiple query data
-            </remarks>
-            <returns>CreateFileWithFilteredMongoQueryBulkResponse</returns>
-        </member>
-        <member name="M:Api.Controllers.TemplateEngineController.CreateMultipleFileWithFilteredMongoQuery(Utility.DomainService.TemplateEngine.CreateMultipleFileWithFilteredMongoQueryRequest)">
-            <summary>
-            Create multiple files based on saved query configurations
-            </summary>
-            <remarks>
-            <param name="request"></param> Request parameters:
-            
-            RequestId: Directory ID containing saved query configurations
-            TemplateFileId: Optional template ID to override saved configurations
-            ProjectKey: Project key for multi-tenancy
-            </remarks>
-            <returns>CreateMultipleFileWithFilteredMongoQueryResponse</returns>
-        </member>
         <member name="T:BlocksTemplate.Api.GlobalApiRoutePrefixConvention">
             <summary>Prepends a segment (e.g. <c>api</c>) to every controller’s attribute route template.</summary>
         </member>

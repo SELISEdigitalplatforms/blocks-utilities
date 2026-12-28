@@ -10,7 +10,6 @@ namespace XUnitTest.TemplateEngine
     public sealed class TemplateEngineServiceTests : IDisposable
     {
         private readonly Mock<ILogger<TemplateEngineService>> _mockLogger;
-        private readonly Mock<ITemplateEngineRepository> _mockRepository;
         private readonly Mock<IMessageClient> _mockMessageClient;
         private readonly TemplateEngineService _service;
 
@@ -22,7 +21,6 @@ namespace XUnitTest.TemplateEngine
                 DateTime.UtcNow.AddHours(1), null, null, null, null, null, null, null));
 
             _mockLogger = new Mock<ILogger<TemplateEngineService>>();
-            _mockRepository = new Mock<ITemplateEngineRepository>();
             _mockMessageClient = new Mock<IMessageClient>();
             _service = new TemplateEngineService(
                 _mockLogger.Object,
@@ -172,87 +170,6 @@ namespace XUnitTest.TemplateEngine
 
         #endregion
 
-        #region GenerateRenderedFileAsync Tests
-
-        [Fact]
-        public async Task GenerateRenderedFileAsync_ValidRequest_ShouldReturnSuccess()
-        {
-            // Arrange
-            var request = new GenerateRenderedFileRequest
-            {
-                FileId = "file-456"
-            };
-
-            // Act
-            var result = await _service.GenerateRenderedFileAsync(request);
-
-            // Assert
-            result.IsSuccess.Should().BeTrue();
-            result.FileId.Should().Be("file-456");
-            result.Message.Should().Contain("queued successfully");
-        }
-
-        [Fact]
-        public async Task GenerateRenderedFileAsync_WithContext_ShouldReturnSuccess()
-        {
-            // Arrange
-            var request = new GenerateRenderedFileRequest
-            {
-                FileId = "file-with-context"
-            };
-
-            // Act
-            var result = await _service.GenerateRenderedFileAsync(request);
-
-            // Assert
-            result.Should().NotBeNull();
-            result.IsSuccess.Should().BeTrue();
-        }
-
-        #endregion
-
-        #region GenerateRenderedFilesBulkAsync Tests
-
-        [Fact]
-        public async Task GenerateRenderedFilesBulkAsync_ValidRequest_ShouldReturnSuccess()
-        {
-            // Arrange
-            var request = new GenerateRenderedFilesBulkRequest
-            {
-                GenerateRenderedFileRequests = new List<GenerateRenderedFileRequest>
-                {
-                    new() { FileId = "file-1" },
-                    new() { FileId = "file-2" }
-                }
-            };
-
-            // Act
-            var result = await _service.GenerateRenderedFilesBulkAsync(request);
-
-            // Assert
-            result.IsSuccess.Should().BeTrue();
-            result.Message.Should().Contain("queued successfully");
-        }
-
-        [Fact]
-        public async Task GenerateRenderedFilesBulkAsync_EmptyList_ShouldReturnSuccess()
-        {
-            // Arrange
-            var request = new GenerateRenderedFilesBulkRequest
-            {
-                GenerateRenderedFileRequests = new List<GenerateRenderedFileRequest>()
-            };
-
-            // Act
-            var result = await _service.GenerateRenderedFilesBulkAsync(request);
-
-            // Assert
-            result.Should().NotBeNull();
-            result.IsSuccess.Should().BeTrue();
-        }
-
-        #endregion
-
         #region Request Model Tests
 
         [Fact]
@@ -286,36 +203,6 @@ namespace XUnitTest.TemplateEngine
             // Assert
             request.ReferenceId.Should().Be("ref-id");
             request.Payloads.Should().HaveCount(1);
-        }
-
-        [Fact]
-        public void GenerateRenderedFileRequest_ShouldStoreFileId()
-        {
-            // Arrange & Act
-            var request = new GenerateRenderedFileRequest
-            {
-                FileId = "test-file-id"
-            };
-
-            // Assert
-            request.FileId.Should().Be("test-file-id");
-        }
-
-        [Fact]
-        public void GenerateRenderedFilesBulkRequest_ShouldStoreRequests()
-        {
-            // Arrange & Act
-            var request = new GenerateRenderedFilesBulkRequest
-            {
-                GenerateRenderedFileRequests = new List<GenerateRenderedFileRequest>
-                {
-                    new() { FileId = "f1" },
-                    new() { FileId = "f2" }
-                }
-            };
-
-            // Assert
-            request.GenerateRenderedFileRequests.Should().HaveCount(2);
         }
 
         #endregion

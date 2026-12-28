@@ -283,7 +283,6 @@ public static class FinancialDocumentHtmlTemplate
             return;
         }
 
-        html.Append("<div class=\"section\">Details</div>");
         html.Append("<table class=\"lines details\">").Append(DetailsColumns).Append("<thead><tr>");
         html.Append("<th>Description</th><th>Period</th>");
         html.Append("<th class=\"num\">Qty</th>");
@@ -444,7 +443,7 @@ public static class FinancialDocumentHtmlTemplate
         {
             AppendDiscountLine(
                 html,
-                "Automatic price discount",
+                "Yearly discount",
                 amounts.AutomaticDiscountBasisPoints,
                 money,
                 -amounts.AutomaticDiscountMinor);

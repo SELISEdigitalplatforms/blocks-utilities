@@ -48,92 +48,6 @@ namespace XUnitTest.TemplateEngine
         }
 
         [Fact]
-        public void RenderTemplateWithEntityData_RendersEntities()
-        {
-            var template = "User: {{ user }}";
-
-            var entities = new Dictionary<string, object>
-            {
-                { "user", "Hasan" }
-            };
-
-            var metadata = new Dictionary<string, object>();
-
-            var result = _service.RenderTemplateWithEntityData(template, entities, metadata);
-
-            Assert.Equal("User: Hasan", result.Trim());
-        }
-
-        [Fact]
-        public void RenderTemplateWithEntityData_RendersMetadata()
-        {
-            var template = "Version: {{ version }}";
-
-            var entities = new Dictionary<string, object>();
-            var metadata = new Dictionary<string, object>
-            {
-                { "version", "1.0" }
-            };
-
-            var result = _service.RenderTemplateWithEntityData(template, entities, metadata);
-
-            Assert.Equal("Version: 1.0", result.Trim());
-        }
-
-        [Fact]
-        public void RenderTemplateWithEntityData_MergesData()
-        {
-            var template = "{{ name }} - {{ type }}";
-
-            var entities = new Dictionary<string, object>
-            {
-                { "name", "Invoice" }
-            };
-
-            var metadata = new Dictionary<string, object>
-            {
-                { "type", "PDF" }
-            };
-
-            var result = _service.RenderTemplateWithEntityData(template, entities, metadata);
-
-            Assert.Equal("Invoice - PDF", result.Trim());
-        }
-
-        [Fact]
-        public void RenderTemplateWithEntityData_MetadataOverridesEntity()
-        {
-            var template = "{{ value }}";
-
-            var entities = new Dictionary<string, object>
-            {
-                { "value", "EntityValue" }
-            };
-
-            var metadata = new Dictionary<string, object>
-            {
-                { "value", "MetadataValue" }
-            };
-
-            var result = _service.RenderTemplateWithEntityData(template, entities, metadata);
-
-            Assert.Equal("MetadataValue", result.Trim());
-        }
-
-        [Fact]
-        public void RenderTemplateWithEntityData_AddsSecurityToken()
-        {
-            var template = "{{ securityToken }}";
-
-            var result = _service.RenderTemplateWithEntityData(
-                template,
-                new Dictionary<string, object>(),
-                new Dictionary<string, object>());
-
-            Assert.Equal("", result);
-        }
-
-        [Fact]
         public void RenderTemplateWithJson_IteratesNestedObjectList()
         {
             var template = "{% for s in Signatures %}[{{ s.DisplayName }}]{% endfor %}";
@@ -186,28 +100,6 @@ namespace XUnitTest.TemplateEngine
             var result = _service.RenderTemplateWithJson("Test{{ x }}", json);
 
             Assert.Equal("Test", result);
-        }
-
-        [Fact]
-        public void RenderTemplateWithEntityData_ResolvesNestedMetadata()
-        {
-            var template = "{{ Doc.Title }}|{% for s in Doc.Signers %}{{ s.Order }} {{ s.Name }} {{ s.Note | Default: 'n/a' }}{% endfor %}";
-
-            var entities = new Dictionary<string, object>();
-            var metadata = new Dictionary<string, object>
-            {
-                {
-                    "Doc", new
-                    {
-                        Title = "Contract",
-                        Signers = new[] { new { Order = 1, Name = "Ada", Note = (string?)null } }
-                    }
-                }
-            };
-
-            var result = _service.RenderTemplateWithEntityData(template, entities, metadata);
-
-            Assert.Equal("Contract|1 Ada n/a", result);
         }
 
         [Fact]

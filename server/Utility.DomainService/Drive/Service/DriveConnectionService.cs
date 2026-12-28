@@ -98,7 +98,9 @@ public sealed class DriveConnectionService : IDriveConnectionService
             return DriveResult<StartConnectionResponse>.Fail(DriveFailureKind.InvalidRequest, "returnUrl is not on one of the project's domains.");
         }
 
-        if (!_entra.IsConfigured || !await _protector.IsConfiguredAsync(cancellationToken))
+        if (!_entra.IsConfigured
+            || !await _entra.HasClientSecretAsync(cancellationToken)
+            || !await _protector.IsConfiguredAsync(cancellationToken))
         {
             _logger.LogWarning("Drive connect refused: Entra client or token encryption key is not configured");
             return DriveResult<StartConnectionResponse>.Fail(DriveFailureKind.NotConfigured, "The drive integration is not configured.");

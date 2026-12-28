@@ -86,8 +86,8 @@ One registration, owned by SELISE, reused by every environment.
 | Key | Meaning | Default |
 | --- | --- | --- |
 | `ClientId` | The Entra application (client) id. | — |
-| `ClientSecretSecretId` | Blocks Secrets id holding the Entra client secret. | — |
-| `TokenEncryptionKeySecretId` | Blocks Secrets id holding the 32-byte base64 AES key for refresh tokens. | — |
+| `ClientSecretName` | Name of the Blocks Secrets secret, in each project, holding the Entra client secret. | `drive-client-secret` |
+| `TokenEncryptionKeyName` | Name of the Blocks Secrets secret, in each project, holding the 32-byte base64 AES key for refresh tokens. Generate a separate key per project. | `drive-token-encryption-key` |
 | `RedirectUrl` | The callback URL registered on the Entra app, per environment. | — |
 | `TokenEncryptionKeyId` | Label stored beside each ciphertext so keys can be rotated later. | `drive-v1` |
 | `SecretCacheSeconds` | How long a resolved secret is reused before Blocks Secrets is asked again. | `300` |

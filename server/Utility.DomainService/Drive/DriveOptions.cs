@@ -5,9 +5,9 @@ namespace Utility.DomainService.Drive;
 /// </summary>
 /// <remarks>
 /// Bound from the <c>Drive</c> section of <c>appsettings*.json</c>. Nothing here is a secret:
-/// the two secret values (Entra client secret, token encryption key) live in Blocks Secrets and
-/// are named by id in <see cref="ClientSecretSecretId"/> and
-/// <see cref="TokenEncryptionKeySecretId"/>. See <see cref="Service.DriveSecrets"/>.
+/// the two secret values (Entra client secret, token encryption key) live in Blocks Secrets, in
+/// every project that uses the drive, under the names <see cref="ClientSecretName"/> and
+/// <see cref="TokenEncryptionKeyName"/>. See <see cref="Service.DriveSecrets"/>.
 /// </remarks>
 public sealed class DriveOptions
 {
@@ -16,14 +16,17 @@ public sealed class DriveOptions
     /// <summary>Entra app (client) id of the platform-owned multi-tenant registration.</summary>
     public string? ClientId { get; set; }
 
-    /// <summary>Blocks Secrets id of the Entra client secret.</summary>
-    public string? ClientSecretSecretId { get; set; }
+    /// <summary>Name of the Blocks Secrets secret holding the Entra client secret, in each project.</summary>
+    public string ClientSecretName { get; set; } = "drive-client-secret";
 
     /// <summary>Absolute URL of the callback endpoint as registered on the Entra app.</summary>
     public string? RedirectUrl { get; set; }
 
-    /// <summary>Blocks Secrets id of the AES-GCM key (base64 of 32 random bytes) refresh tokens are stored under.</summary>
-    public string? TokenEncryptionKeySecretId { get; set; }
+    /// <summary>
+    /// Name of the Blocks Secrets secret holding the AES-GCM key (base64 of 32 random bytes) refresh
+    /// tokens are stored under, in each project. Each project generates its own.
+    /// </summary>
+    public string TokenEncryptionKeyName { get; set; } = "drive-token-encryption-key";
 
     /// <summary>How long a secret value read from Blocks Secrets is reused before being read again.</summary>
     public int SecretCacheSeconds { get; set; } = 300;

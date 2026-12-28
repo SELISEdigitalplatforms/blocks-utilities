@@ -17,7 +17,8 @@ namespace XUnitTest.PdfGenerator
         {
             _converter = new AsposeDocumentToPdfConverter(
                 Mock.Of<ILogger<AsposeDocumentToPdfConverter>>(),
-                new ConfigurationBuilder().Build());
+                new ConfigurationBuilder().Build(),
+                Mock.Of<Blocks.Genesis.IVault>());
         }
 
         [Theory]

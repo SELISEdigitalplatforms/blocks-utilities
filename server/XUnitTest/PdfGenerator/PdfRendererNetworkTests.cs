@@ -31,6 +31,7 @@ public sealed class PdfRendererNetworkTests
     [InlineData("http://127.0.0.1:9/logo.png")]
     [InlineData("http://localhost:9/logo.png")]
     [InlineData("http://169.254.169.254/latest/meta-data/")]
+    [InlineData("http://168.63.129.16/")]
     public async Task Only_public_http_resources_are_fetched(string? location)
     {
         var resource = await PublicNetwork.FetchAsync(location, CancellationToken.None);
@@ -66,6 +67,19 @@ public sealed class PdfRendererNetworkTests
     }
 
     [Fact]
+    public async Task Embedded_pages_are_aborted_even_on_public_hosts()
+    {
+        var request = Request("https://example.com/");
+        request.Setup(r => r.ResourceType).Returns(ResourceType.Document);
+
+        await PuppeteerSharpEngine.RouteRequestAsync(request.Object);
+
+        request.Verify(r => r.AbortAsync(It.IsAny<RequestAbortErrorCode>(), It.IsAny<int?>()), Times.Once,
+            "an iframe would print the page this server fetched into the caller's PDF");
+        request.Verify(r => r.RespondAsync(It.IsAny<ResponseData>(), It.IsAny<int?>()), Times.Never);
+    }
+
+    [Fact]
     public async Task Chromium_pages_intercept_every_request()
     {
         var page = new Mock<IPage>();
@@ -91,7 +105,7 @@ public sealed class PdfRendererNetworkTests
         using var internalService = new ConnectionCounter();
         var html = $"<html><body><img src=\"{internalService.Url}logo.png\"><p>Invoice</p></body></html>";
         var converter = new AsposeDocumentToPdfConverter(
-            Mock.Of<ILogger<AsposeDocumentToPdfConverter>>(), new ConfigurationBuilder().Build());
+            Mock.Of<ILogger<AsposeDocumentToPdfConverter>>(), new ConfigurationBuilder().Build(), Mock.Of<Blocks.Genesis.IVault>());
 
         using var pdf = await converter.ConvertToPdfAsync(
             new MemoryStream(Encoding.UTF8.GetBytes(html)), new DocumentConversionOptions());
@@ -104,7 +118,7 @@ public sealed class PdfRendererNetworkTests
     public async Task Aspose_never_connects_to_an_internal_address_named_in_html_or_its_header()
     {
         using var internalService = new ConnectionCounter();
-        var engine = new AsposePdfEngine(Mock.Of<ILogger<AsposePdfEngine>>(), new ConfigurationBuilder().Build());
+        var engine = new AsposePdfEngine(Mock.Of<ILogger<AsposePdfEngine>>(), new ConfigurationBuilder().Build(), Mock.Of<Blocks.Genesis.IVault>());
 
         using var pdf = await engine.ConvertHtmlToPdfAsync(
             $"<p>Body</p><img src=\"{internalService.Url}body.png\">",
@@ -119,6 +133,7 @@ public sealed class PdfRendererNetworkTests
         var request = new Mock<IRequest>();
         request.Setup(r => r.Url).Returns(location);
         request.Setup(r => r.Method).Returns(method ?? HttpMethod.Get);
+        request.Setup(r => r.ResourceType).Returns(ResourceType.Image);
         return request;
     }
 

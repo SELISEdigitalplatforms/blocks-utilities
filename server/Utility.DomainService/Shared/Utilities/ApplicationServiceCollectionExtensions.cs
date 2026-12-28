@@ -68,11 +68,9 @@ namespace DomainService.Utilities
 
             // Template Engine Services
             services.AddSingleton<ITemplateEngineService, TemplateEngineService>();
-            services.AddSingleton<ITemplateEngineRepository, TemplateEngineRepository>();
             services.AddSingleton<ITemplateEngineNotificationService, TemplateEngineNotificationService>();
             services.AddSingleton<Utility.DomainService.TemplateEngine.service.StorageHelper>();
             services.AddSingleton<Utility.DomainService.TemplateEngine.service.TemplateRenderingService>();
-            services.AddSingleton<Utility.DomainService.TemplateEngine.service.MongoQueryHelper>();
 
             // PDF Generator Services
             services.AddSingleton<IPdfGeneratorService, PdfGeneratorService>();

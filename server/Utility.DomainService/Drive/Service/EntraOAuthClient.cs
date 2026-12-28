@@ -52,7 +52,11 @@ public interface IEntraOAuthClient
 
     Task<EntraTokenResult> RefreshAsync(string refreshToken, CancellationToken cancellationToken);
 
+    /// <summary>Client id and redirect URL are set. The client secret is checked separately, per project.</summary>
     bool IsConfigured { get; }
+
+    /// <summary>The calling project holds the Entra client secret in Blocks Secrets.</summary>
+    Task<bool> HasClientSecretAsync(CancellationToken cancellationToken);
 }
 
 /// <summary>
@@ -88,8 +92,10 @@ public sealed class EntraOAuthClient : IEntraOAuthClient
 
     public bool IsConfigured =>
         !string.IsNullOrWhiteSpace(_options.Value.ClientId)
-        && !string.IsNullOrWhiteSpace(_options.Value.ClientSecretSecretId)
         && !string.IsNullOrWhiteSpace(_options.Value.RedirectUrl);
+
+    public async Task<bool> HasClientSecretAsync(CancellationToken cancellationToken) =>
+        !string.IsNullOrWhiteSpace(await _secrets.GetClientSecretAsync(cancellationToken));
 
     public (string AuthorizeUrl, string CodeVerifier) BuildAuthorizeUrl(string state)
     {

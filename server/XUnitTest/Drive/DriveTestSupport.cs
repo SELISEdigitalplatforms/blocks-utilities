@@ -91,9 +91,7 @@ internal static class DriveTestSupport
         var options = new DriveOptions
         {
             ClientId = "client-id",
-            ClientSecretSecretId = "secret-id-client",
             RedirectUrl = "https://utilities.test/drive/connections/callback",
-            TokenEncryptionKeySecretId = "secret-id-key",
             MaxRetries = 3,
             DefaultRetryAfterSeconds = 1,
         };

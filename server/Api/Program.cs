@@ -2,6 +2,7 @@
 using Subscription.DomainService.Scheduling;
 using Blocks.Genesis;
 using Api.Middleware;
+using Api.Security;
 using Api.OpenApi;
 using BlocksTemplate.Api;
 using Api.Utilities;
@@ -43,6 +44,8 @@ ApplicationConfigurations.ConfigureApiEnv(builder, args);
 // migrated, the legacy "Secrets" document) is merged into IConfiguration,
 // exposing the "FrontendRuntime" section consumed below.
 builder.Configuration.AddKeyValueConfiguration(secret, "blocks-secret-utilities");
+// Root tenant guard mode from the key-value store document or appsettings; a pod environment variable still wins.
+RootTenantGuardModeSetting.Apply(builder.Configuration);
 
 ApplicationConfigurations.ConfigureServices(builder.Services, GetCombinedMessageConfiguration(secret.MessageConnectionString));
 

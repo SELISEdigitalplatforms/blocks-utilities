@@ -2273,7 +2273,7 @@ public sealed partial class SubscriptionFinancialDocumentIssuer : ISubscriptionF
                     yearlyStub ? stubQuantityItems : terms.QuantityItems,
                     yearlyStub ? stubPrice.UnitAmountMinor : terms.Subject.UnitAmountMinor,
                     stubGrossMinor,
-                    ServiceRange(period.StartUtc, stubEndUtc, zone)));
+                    periodLabel: null));
                 termStartUtc = stubEndUtc;
             }
 
@@ -2282,8 +2282,7 @@ public sealed partial class SubscriptionFinancialDocumentIssuer : ISubscriptionF
                 terms.QuantityItems,
                 terms.Subject.UnitAmountMinor * periods,
                 amounts.GrossSubtotalMinor - stubGrossMinor,
-                $"{periods} × {prepaid.Price.IntervalCount} {prepaid.Price.Interval}, " +
-                    ServiceRange(termStartUtc, period.EndUtc, zone),
+                $"{periods} × {prepaid.Price.IntervalCount} {prepaid.Price.Interval}",
                 WithLocalDates(new FinancialDocumentPeriod
                 {
                     StartUtc = termStartUtc,
@@ -2324,13 +2323,13 @@ public sealed partial class SubscriptionFinancialDocumentIssuer : ISubscriptionF
                     stubQuantityItems ?? terms.QuantityItems,
                     stubUnitAmountMinor,
                     opening.StubGrossMinor,
-                    ServiceRange(period.StartUtc, period.EndUtc, zone)),
+                    periodLabel: null),
                 .. PeriodLines(
                     terms,
                     terms.QuantityItems,
                     terms.Subject.UnitAmountMinor,
                     year.GrossAmountMinor,
-                    ServiceRange(year.StartUtc, year.EndUtc, zone),
+                    periodLabel: null,
                     WithLocalDates(new FinancialDocumentPeriod
                     {
                         StartUtc = year.StartUtc,
@@ -2710,26 +2709,6 @@ public sealed partial class SubscriptionFinancialDocumentIssuer : ISubscriptionF
         DateOnly.FromDateTime(BillingLocalTime.TryFindTimeZone(timeZoneId, out var timeZone)
             ? BillingLocalTime.ToLocal(instantUtc, timeZone)
             : instantUtc);
-
-    /// <summary>
-    /// A period as a line description states it: its first and last local day of service.
-    /// </summary>
-    /// <remarks>
-    /// The stored end is the boundary the next period starts at, so its own date is the first day no
-    /// longer covered. Printed as-is, a stub ending on the 31st reads "to 2026-11-01" beside a Period
-    /// column that says 31.10.2026 — the same rule as the template's LastServiceDay, applied here
-    /// because a description is frozen into the document when it is issued.
-    /// </remarks>
-    private static string ServiceRange(DateTime startUtc, DateTime endUtc, string timeZoneId)
-    {
-        var start = LocalDay(startUtc, timeZoneId);
-        var end = LocalDay(endUtc, timeZoneId);
-        var last = end > start ? end.AddDays(-1) : start;
-
-        return string.Create(
-            CultureInfo.InvariantCulture,
-            $"{start:yyyy-MM-dd} to {last:yyyy-MM-dd}");
-    }
 
     /// <summary>
     /// A recomposed opening charge: its figures, and the halves they were composed from.

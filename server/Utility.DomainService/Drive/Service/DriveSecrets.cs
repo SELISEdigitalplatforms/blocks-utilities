@@ -21,9 +21,10 @@ public interface IDriveSecrets
 /// geolocation provider key and the signature app's IAM client secret are read.
 /// </summary>
 /// <remarks>
-/// Configuration names the secret by id (<see cref="DriveOptions.ClientSecretSecretId"/>,
-/// <see cref="DriveOptions.TokenEncryptionKeySecretId"/>); the value lives in blocks-os, per
-/// project, rotatable from the console, and every read is audited there. <c>ISecretService</c>
+/// Each project keeps its own two secrets under fixed names (<see cref="DriveOptions.ClientSecretName"/>,
+/// <see cref="DriveOptions.TokenEncryptionKeyName"/>), found by name in the calling project because
+/// an id exists only in the project it was created in (spec 004, Amendment 1). The value lives in
+/// blocks-os, rotatable from the console, and every read is audited there. <c>ISecretService</c>
 /// is scoped and reads the ambient <see cref="BlocksContext"/>, so a scope is created per read and
 /// the result is cached per tenant for <see cref="DriveOptions.SecretCacheSeconds"/>: a rotation
 /// is picked up within that window, and a burst of token refreshes does not become a burst of
@@ -35,6 +36,9 @@ public sealed class DriveSecrets : IDriveSecrets
     private readonly IOptions<DriveOptions> _options;
     private readonly TimeProvider _timeProvider;
     private readonly ILogger<DriveSecrets> _logger;
+    // shortcut: only the first page of search results is read; upgrade if a project ever holds >20 near-matches.
+    private const int SecretSearchPageSize = 20;
+
     private readonly ConcurrentDictionary<string, (string? Value, DateTimeOffset ExpiresAt)> _cache = new(StringComparer.Ordinal);
 
     public DriveSecrets(
@@ -50,20 +54,20 @@ public sealed class DriveSecrets : IDriveSecrets
     }
 
     public Task<string?> GetClientSecretAsync(CancellationToken cancellationToken) =>
-        ReadAsync(_options.Value.ClientSecretSecretId, "client secret", cancellationToken);
+        ReadAsync(_options.Value.ClientSecretName, "client secret", cancellationToken);
 
     public Task<string?> GetTokenEncryptionKeyAsync(CancellationToken cancellationToken) =>
-        ReadAsync(_options.Value.TokenEncryptionKeySecretId, "token encryption key", cancellationToken);
+        ReadAsync(_options.Value.TokenEncryptionKeyName, "token encryption key", cancellationToken);
 
-    private async Task<string?> ReadAsync(string? secretId, string what, CancellationToken cancellationToken)
+    private async Task<string?> ReadAsync(string? name, string what, CancellationToken cancellationToken)
     {
-        if (string.IsNullOrWhiteSpace(secretId))
+        if (string.IsNullOrWhiteSpace(name))
         {
             return null;
         }
 
         var tenantId = BlocksContext.GetContext()?.TenantId ?? string.Empty;
-        var key = $"{tenantId}:{secretId}";
+        var key = $"{tenantId}:{name}";
         var now = _timeProvider.GetUtcNow();
         if (_cache.TryGetValue(key, out var cached) && cached.ExpiresAt > now)
         {
@@ -75,11 +79,15 @@ public sealed class DriveSecrets : IDriveSecrets
         {
             using var scope = _scopeFactory.CreateScope();
             var secrets = scope.ServiceProvider.GetRequiredService<ISecretService>();
-            value = await secrets.GetValueAsync(secretId, cancellationToken);
-            if (string.IsNullOrWhiteSpace(value))
+            var secretId = await FindSecretIdByNameAsync(secrets, name, what, cancellationToken);
+            if (secretId is not null)
             {
-                value = null;
-                _logger.LogWarning("Drive {What} is empty in Blocks Secrets SecretId={SecretId}", what, secretId);
+                value = await secrets.GetValueAsync(secretId, cancellationToken);
+                if (string.IsNullOrWhiteSpace(value))
+                {
+                    value = null;
+                    _logger.LogWarning("Drive {What} is empty in Blocks Secrets Name={Name} SecretId={SecretId}", what, name, secretId);
+                }
             }
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -89,11 +97,43 @@ public sealed class DriveSecrets : IDriveSecrets
         catch (Exception exception)
         {
             // Not found, access denied, locked, vault unreachable, or no tenant in context.
-            _logger.LogError(exception, "Reading the drive {What} from Blocks Secrets failed SecretId={SecretId}", what, secretId);
+            _logger.LogError(exception, "Reading the drive {What} from Blocks Secrets failed Name={Name}", what, name);
         }
 
         // Cached either way so an unprovisioned project does not pay a failed round trip per call.
         _cache[key] = (value, now.AddSeconds(_options.Value.SecretCacheSeconds));
         return value;
+    }
+
+    /// <summary>
+    /// The id of the calling project's active secret with exactly this name, case ignored; the most
+    /// recently updated one when there are several. Null when there is none.
+    /// </summary>
+    private async Task<string?> FindSecretIdByNameAsync(ISecretService secrets, string name, string what, CancellationToken cancellationToken)
+    {
+        var result = await secrets.FindAsync(
+            new SecretFilter { Search = name, Status = SecretStatuses.Active, PageSize = SecretSearchPageSize },
+            cancellationToken);
+
+        // The search is a substring match over name and description; only an exact name counts.
+        var matches = (result?.Data ?? [])
+            .Where(secret => string.Equals(secret.Name, name, StringComparison.OrdinalIgnoreCase))
+            .OrderByDescending(secret => secret.LastUpdatedDate)
+            .ToList();
+
+        if (matches.Count == 0)
+        {
+            _logger.LogWarning("Drive {What} not found in Blocks Secrets Name={Name}", what, name);
+            return null;
+        }
+
+        if (matches.Count > 1)
+        {
+            _logger.LogWarning(
+                "Several secrets carry the drive {What} name; using the most recently updated Name={Name} Count={Count} SecretId={SecretId}",
+                what, name, matches.Count, matches[0].SecretId);
+        }
+
+        return matches[0].SecretId;
     }
 }

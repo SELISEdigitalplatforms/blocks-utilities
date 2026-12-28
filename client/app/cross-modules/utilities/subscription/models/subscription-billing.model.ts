@@ -148,6 +148,8 @@ export interface FinancialDocumentAmounts {
   taxAmountMinor: number;
   /** Banked credit spent against this document. A deduction below tax, not a discount. */
   creditAppliedMinor: number;
+  /** CHF 0.50 rounding of the amount paid (spec 012); paid minus exact. Absent on older documents. */
+  roundingAdjustmentMinor?: number | null;
   totalMinor: number;
   automaticDiscountBasisPoints?: number | null;
   quantityDiscountBasisPoints?: number | null;

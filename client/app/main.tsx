@@ -28,6 +28,8 @@ createRoot(document.getElementById("root")!).render(
             <BlocksAppLayout
               config={{
                 name: "blocks-utilities",
+                // Platform banners that a platform admin targets at blocks-utilities.
+                platformBanners: true,
                 appLogoUrl: {
                   dark: lightLogoUrl,
                   light: darkLogoUrl,
