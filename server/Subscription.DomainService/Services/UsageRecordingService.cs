@@ -962,7 +962,9 @@ public sealed class UsageRecordingService : IUsageRecordingService
                 purchasedConsumed: counter?.PurchasedConsumed ?? 0,
                 purchasedRemaining: await LiveCreditsAsync(subscription, meter, seat, cancellationToken).ConfigureAwait(false),
                 organizationCreditsConsumed: counter?.OrganizationCreditsConsumed ?? 0,
-                organizationCreditsRemaining: await OrganizationCreditsAsync(context, meter.MeterKey, cancellationToken).ConfigureAwait(false)));
+                organizationCreditsRemaining: await OrganizationCreditsAsync(context, meter.MeterKey, cancellationToken).ConfigureAwait(false),
+                // A place on a user-wise plan is never per seat.
+                seats: seat is null ? MeterAllowance.WindowSeats(subscription, meter, counter) : null));
         }
 
         return SubscriptionOperationResult<List<UsageResponse>>.Success(responses, correlationId);
@@ -1027,6 +1029,8 @@ public sealed class UsageRecordingService : IUsageRecordingService
                     PeriodStartUtc = document.PeriodStartUtc,
                     PeriodEndUtc = document.PeriodEndUtc,
                     Included = document.Included,
+                    IncludedPerSeat = document.IncludedPerSeat,
+                    Seats = document.Seats,
                     Used = document.Used,
                     Remaining = document.Remaining,
                     Overage = document.Overage,
@@ -2335,8 +2339,11 @@ public sealed class UsageRecordingService : IUsageRecordingService
         decimal purchasedConsumed = 0,
         decimal? purchasedRemaining = null,
         decimal organizationCreditsConsumed = 0,
-        decimal? organizationCreditsRemaining = null) => new()
+        decimal? organizationCreditsRemaining = null,
+        long? seats = null) => new()
         {
+            IncludedPerSeat = MeterAllowance.Breakdown(meter, seats, allowance).PerSeat,
+            Seats = MeterAllowance.Breakdown(meter, seats, allowance).Seats,
             PurchasedConsumed = purchasedConsumed,
             PurchasedRemaining = purchasedRemaining,
             OrganizationCreditsConsumed = organizationCreditsConsumed,

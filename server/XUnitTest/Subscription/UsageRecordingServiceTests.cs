@@ -501,6 +501,32 @@ public sealed class UsageRecordingServiceTests
     }
 
     [Fact]
+    public async Task Current_usage_shows_how_a_per_seat_allowance_was_reached()
+    {
+        // Spec 013 AC-13: 500 per seat, frozen at 3 seats.
+        _subscription.QuantityItems =
+        [
+            new SubscriptionQuantityItem { ItemKey = "seat", UnitLabel = "seat", Quantity = 3, CountsMembers = true }
+        ];
+        _subscription.Plan.Meters[0].IncludedPerSeat = true;
+        _usage
+            .Setup(repository => repository.GetCountersAsync(
+                TenantId, It.IsAny<IReadOnlyCollection<string>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((string _, IReadOnlyCollection<string> ids, CancellationToken _) =>
+                ids.ToDictionary(
+                    id => id,
+                    id => new SubscriptionUsageCounter { ItemId = id, Balance = 7, LimitSnapshot = 1_500, SeatsSnapshot = 3 },
+                    StringComparer.Ordinal));
+
+        var result = await Service().GetCurrentUsageAsync(null, "corr-1", CancellationToken.None);
+
+        var screening = result.Value!.Single(item => item.MeterKey == "screening" && item.UserId == string.Empty);
+        screening.Included.Should().Be(1_500);
+        screening.IncludedPerSeat.Should().Be(500);
+        screening.Seats.Should().Be(3);
+    }
+
+    [Fact]
     public async Task A_meter_the_plan_does_not_define_is_not_found()
     {
         var request = NewRequest("usage-1");
