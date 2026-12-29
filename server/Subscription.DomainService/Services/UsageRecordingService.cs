@@ -24,6 +24,7 @@ namespace Subscription.DomainService.Services;
 public sealed class UsageRecordingService : IUsageRecordingService
 {
     private readonly CreditLedger? _credits;
+    private readonly IPerSeatAllowanceRaiser? _seatRaiser;
     private readonly ISubscriptionRepository _subscriptions;
     private readonly ISubscriberSubscriptionResolver? _resolver;
     private readonly ISubscriptionUsageRepository _usage;
@@ -62,9 +63,12 @@ public sealed class UsageRecordingService : IUsageRecordingService
         ISubscriberSubscriptionResolver? resolver = null,
         // Optional like the two above. Without it no recording spends credits, which is exactly
         // how every meter behaved before credits existed.
-        CreditLedger? credits = null)
+        CreditLedger? credits = null,
+        // Optional; without it a raise lost after a seat increase is not caught up here (spec 013).
+        IPerSeatAllowanceRaiser? seatRaiser = null)
     {
         _credits = credits;
+        _seatRaiser = seatRaiser;
         _subscriptions = subscriptions;
         _resolver = resolver;
         _usage = usage;
@@ -1303,6 +1307,13 @@ public sealed class UsageRecordingService : IUsageRecordingService
                 SeedFor(context, subscription, seat, meter, period, opening),
                 request.Quantity,
                 write).ConfigureAwait(false);
+
+            // A seat increase whose raise was lost is caught up before this use is judged, so it is
+            // measured against the seats actually bought (spec 013, Amendment 1).
+            if (_seatRaiser is not null)
+            {
+                counter = await _seatRaiser.CatchUpAsync(subscription, meter, counter, write).ConfigureAwait(false);
+            }
 
             // The window's own snapshot, not the figure just computed: it was frozen when the
             // window opened, so a carried-forward allowance cannot shift mid-window because the

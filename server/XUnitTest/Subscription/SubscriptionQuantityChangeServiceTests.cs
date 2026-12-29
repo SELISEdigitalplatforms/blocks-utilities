@@ -250,6 +250,41 @@ public sealed class SubscriptionQuantityChangeServiceTests
     }
 
     [Fact]
+    public async Task A_paid_increase_raises_per_seat_windows_only_once_it_is_granted()
+    {
+        // Spec 013 AC-3 and AC-6: the running window is raised after the units are granted.
+        _seatRaiser
+            .Setup(raiser => raiser.RaiseOpenWindowsAsync(
+                It.IsAny<SubscriptionDetail>(), It.IsAny<IReadOnlyList<SubscriptionQuantityItem>>(),
+                It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .Callback(() => _calls.Add("raise"));
+
+        await Service().ChangeAsync("sub-1", Request(5), "corr-1", default);
+
+        _calls.Should().Equal("reserve", "charge", "promote", "raise");
+        _seatRaiser.Verify(raiser => raiser.RaiseOpenWindowsAsync(
+            It.IsAny<SubscriptionDetail>(),
+            It.Is<IReadOnlyList<SubscriptionQuantityItem>>(items => items.Single().Quantity == 5),
+            It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task An_increase_whose_charge_is_unanswered_raises_nothing()
+    {
+        // Spec 013 AC-6: a seat waiting for payment adds nothing to the running window.
+        _gateway
+            .Setup(gateway => gateway.ChargeAsync(
+                It.IsAny<SubscriptionChargeRequest>(), It.IsAny<string>(), It.IsAny<string>(),
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(SubscriptionOperationResult<string>.Failure(
+                PaymentFailureKind.Timeout, "provider_unreachable", "No answer.", "corr-1"));
+
+        await Service().ChangeAsync("sub-1", Request(5), "corr-1", default);
+
+        _seatRaiser.VerifyNoOtherCalls();
+    }
+
+    [Fact]
     public async Task A_paid_increase_is_charged_under_its_reservation_rather_than_its_version()
     {
         string? key = null;
@@ -733,7 +768,10 @@ public sealed class SubscriptionQuantityChangeServiceTests
         new ChangeQuantityRequestValidator(),
         NullLogger<SubscriptionQuantityChangeService>.Instance,
         _time,
-        scheduler);
+        scheduler,
+        seatRaiser: _seatRaiser.Object);
+
+    private readonly Mock<IPerSeatAllowanceRaiser> _seatRaiser = new();
 
     private static ChangeQuantityRequest Request(long quantity) => new()
     {
@@ -989,6 +1027,10 @@ public sealed class SubscriptionQuantityChangeServiceTests
                 It.IsAny<SubscriptionDocumentSource?>(), It.IsAny<PendingAnnualPeriod?>()),
             Times.Once,
             "the seat is handed over now and billed from conversion with the rest");
+        _seatRaiser.Verify(raiser => raiser.RaiseOpenWindowsAsync(
+            It.IsAny<SubscriptionDetail>(),
+            It.Is<IReadOnlyList<SubscriptionQuantityItem>>(items => items[0].Quantity == 3),
+            "corr-1", It.IsAny<CancellationToken>()), Times.Once);
     }
 
     [Fact]

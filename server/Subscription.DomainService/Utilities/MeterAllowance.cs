@@ -56,7 +56,15 @@ public static class MeterAllowance
     {
         ArgumentNullException.ThrowIfNull(subscription);
 
-        var marked = subscription.QuantityItems.Where(item => item.CountsMembers).ToList();
+        return SeatsOf(subscription.QuantityItems);
+    }
+
+    /// <inheritdoc cref="SeatsOf(SubscriptionDetail)"/>
+    public static long? SeatsOf(IReadOnlyList<SubscriptionQuantityItem> quantities)
+    {
+        ArgumentNullException.ThrowIfNull(quantities);
+
+        var marked = quantities.Where(item => item.CountsMembers).ToList();
 
         return marked.Count == 1 ? marked[0].Quantity : null;
     }

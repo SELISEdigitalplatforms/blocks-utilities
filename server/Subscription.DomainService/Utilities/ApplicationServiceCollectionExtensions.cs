@@ -367,6 +367,7 @@ public static class ApplicationServiceCollectionExtensions
             SubscriptionInvoiceDocumentService>();
         services.AddScoped<IEntitlementService, EntitlementService>();
         services.AddScoped<IMeterAllowanceResolver, MeterAllowanceResolver>();
+        services.AddScoped<IPerSeatAllowanceRaiser, PerSeatAllowanceRaiser>();
         services.AddScoped<IUsageRecordingService, UsageRecordingService>();
         services.AddScoped<IUsageProjectionPublisher, UsageProjectionPublisher>();
         services.AddScoped<IUsageProjectionReconciler, UsageProjectionReconciler>();

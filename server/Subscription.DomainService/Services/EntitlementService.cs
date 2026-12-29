@@ -24,6 +24,7 @@ public sealed class EntitlementService : IEntitlementService
     private readonly IMeterAllowanceResolver _allowances;
     private readonly ISubscriptionContextResolver _contextResolver;
     private readonly IEntitlementSnapshotCache _cache;
+    private readonly IPerSeatAllowanceRaiser? _seatRaiser;
     private readonly TimeProvider _time;
 
     public EntitlementService(
@@ -33,7 +34,9 @@ public sealed class EntitlementService : IEntitlementService
         IMeterAllowanceResolver allowances,
         ISubscriptionContextResolver contextResolver,
         IEntitlementSnapshotCache cache,
-        TimeProvider? time = null)
+        TimeProvider? time = null,
+        // Optional; without it a raise lost after a seat increase is not caught up here (spec 013).
+        IPerSeatAllowanceRaiser? seatRaiser = null)
     {
         _subscriptions = subscriptions;
         _resolver = resolver;
@@ -41,6 +44,7 @@ public sealed class EntitlementService : IEntitlementService
         _allowances = allowances;
         _contextResolver = contextResolver;
         _cache = cache;
+        _seatRaiser = seatRaiser;
         _time = time ?? TimeProvider.System;
     }
 
@@ -271,6 +275,11 @@ public sealed class EntitlementService : IEntitlementService
                     period.Key,
                     seat),
                 cancellationToken);
+
+            if (counter is not null && _seatRaiser is not null)
+            {
+                counter = await _seatRaiser.CatchUpAsync(subscription, meter, counter, cancellationToken);
+            }
 
             // Resolved rather than read off the counter. A window that has not recorded
             // anything yet has no counter and no snapshot, and answering with the plan's quantity
