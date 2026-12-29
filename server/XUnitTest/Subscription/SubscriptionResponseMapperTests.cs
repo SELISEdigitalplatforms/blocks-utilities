@@ -27,6 +27,26 @@ public sealed class SubscriptionResponseMapperTests
         new ControlledTimeProvider(new DateTimeOffset(2026, 8, 16, 12, 0, 0, TimeSpan.Zero)));
 
     [Fact]
+    public void A_per_seat_meter_reports_its_total_for_this_subscription()
+    {
+        // AC-14: 6 per seat on 10 seats; the plain meter beside it reports no total.
+        var subscription = NewSubscription(10);
+        subscription.QuantityItems[0].CountsMembers = true;
+        subscription.Plan.Meters =
+        [
+            new PlanMeter { MeterKey = "signature", IncludedQuantity = 6, IncludedPerSeat = true },
+            new PlanMeter { MeterKey = "storage", IncludedQuantity = 100 }
+        ];
+
+        var meters = _mapper.ToResponse(subscription).Meters;
+
+        meters[0].IncludedPerSeat.Should().BeTrue();
+        meters[0].IncludedTotal.Should().Be(60);
+        meters[1].IncludedPerSeat.Should().BeFalse();
+        meters[1].IncludedTotal.Should().BeNull();
+    }
+
+    [Fact]
     public void A_scheduled_decrease_is_carried_on_the_ordinary_read()
     {
         var subscription = NewSubscription(10);

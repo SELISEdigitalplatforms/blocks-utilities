@@ -72,6 +72,17 @@ public sealed class SubscriptionUsageCounter
     public decimal? LimitSnapshot { get; set; }
 
     /// <summary>
+    /// The seats <see cref="LimitSnapshot"/> was frozen with, on a per-seat meter's window; null on
+    /// every other counter and on every counter written before spec 013.
+    /// </summary>
+    /// <remarks>
+    /// A seat increase raises the window only from this value, and only where it is set, so a
+    /// retried raise changes nothing and a window that opened before the meter became per seat is
+    /// never raised (spec 013, Amendment 1).
+    /// </remarks>
+    public long? SeatsSnapshot { get; set; }
+
+    /// <summary>
     /// How much of this window's balance was paid for with bought or granted credits rather than
     /// the plan's allowance. Zero on every counter written before credits existed.
     /// </summary>

@@ -197,6 +197,9 @@ public sealed class SubscriptionResponseMapper : ISubscriptionResponseMapper
         OverageAllowed = meter.OverageAllowed,
         Unlimited = meter.Unlimited,
         IncludedPerSeat = meter.IncludedPerSeat,
+        IncludedTotal = meter.IncludedPerSeat && MeterAllowance.SeatsOf(subscription) is { } seats
+            ? meter.IncludedQuantity * seats
+            : null,
         OveragePricing = meter.OverageAllowed
             ? ResolveOveragePricing(meter, subscription.CurrencyCode)
             : null,
