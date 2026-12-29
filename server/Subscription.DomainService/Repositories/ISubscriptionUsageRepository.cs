@@ -238,6 +238,13 @@ public interface ISubscriptionUsageRepository
         IReadOnlyList<int> clearedThresholds,
         CancellationToken cancellationToken);
 
+    /// <summary>
+    /// Opens a window with nothing recorded in it, freezing <c>seed.LimitSnapshot</c>; does nothing
+    /// when the window is already open. Unlike <see cref="ApplyDeltaAsync"/> it counts no record, so
+    /// the ledger repair sweep still agrees with it.
+    /// </summary>
+    Task OpenWindowAsync(SubscriptionUsageCounter seed, CancellationToken cancellationToken);
+
     Task<IReadOnlyList<SubscriptionUsageRecord>> ListRecordsAsync(
         string tenantId,
         string subscriptionId,
