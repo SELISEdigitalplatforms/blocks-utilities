@@ -126,6 +126,8 @@ export const paceWarnings = (
     overageAllowed: boolean;
     /** What a carry-forward meter may add to one period on top of its included amount. */
     carryForwardCap?: number;
+    /** The budget is this many times the seats bought, which a plan cannot know (spec 013). */
+    includedPerSeat?: boolean;
   },
 ): PaceWarning[] => {
   const warnings: PaceWarning[] = [];
@@ -209,7 +211,7 @@ const budgetWarnings = (
   sized: { limit: PaceLimit; index: number }[],
   meter: Parameters<typeof paceWarnings>[1],
 ): PaceWarning[] => {
-  if (meter.overageAllowed || meter.includedQuantity <= 0) {
+  if (meter.overageAllowed || meter.includedPerSeat || meter.includedQuantity <= 0) {
     return [];
   }
 

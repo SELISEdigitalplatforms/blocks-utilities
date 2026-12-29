@@ -26,11 +26,27 @@ const describeAllowance = (
     return tStatic(UTILITIES_SUBSCRIPTION_SIMULATION_MODULE, "OVERAGE_TERMS_SECTION.ALLOWANCE_UNLIMITED", { unit: meter.unitLabel });
   }
 
-  const included = tStatic(UTILITIES_SUBSCRIPTION_SIMULATION_MODULE, "OVERAGE_TERMS_SECTION.INCLUDED", {
-    count: meter.includedQuantity,
-    quantity: meter.includedQuantity.toLocaleString(),
+  // The terms carry the total rather than the seats, so the seats are read back out of it. Null on
+  // any meter that is not per seat, and on one that includes nothing and has nothing to divide.
+  const seats =
+    meter.includedTotal != null && meter.includedQuantity > 0
+      ? Math.round(meter.includedTotal / meter.includedQuantity)
+      : null;
+  const total = meter.includedTotal ?? meter.includedQuantity;
+  const amount = tStatic(UTILITIES_SUBSCRIPTION_SIMULATION_MODULE, "OVERAGE_TERMS_SECTION.INCLUDED", {
+    count: total,
+    quantity: total.toLocaleString(),
     unit: meter.unitLabel,
   });
+  const included =
+    seats === null
+      ? amount
+      : tStatic(UTILITIES_SUBSCRIPTION_SIMULATION_MODULE, "OVERAGE_TERMS_SECTION.INCLUDED_PER_SEAT", {
+          count: seats,
+          amount,
+          perSeat: meter.includedQuantity.toLocaleString(),
+          seats: seats.toLocaleString(),
+        });
 
   if (meter.resetPolicy === "Never") {
     return tStatic(UTILITIES_SUBSCRIPTION_SIMULATION_MODULE, "OVERAGE_TERMS_SECTION.ALLOWANCE_LIFETIME", { included });
@@ -41,7 +57,7 @@ const describeAllowance = (
   if (meter.resetPolicy === "CarryForward") {
     return meter.carryForwardCap == null
       ? tStatic(UTILITIES_SUBSCRIPTION_SIMULATION_MODULE, "OVERAGE_TERMS_SECTION.ALLOWANCE_CARRY_FORWARD", { included, cadence })
-      : tStatic(UTILITIES_SUBSCRIPTION_SIMULATION_MODULE, "OVERAGE_TERMS_SECTION.ALLOWANCE_CARRY_FORWARD_CAP", { included, cadence, cap: meter.carryForwardCap.toLocaleString() });
+      : tStatic(UTILITIES_SUBSCRIPTION_SIMULATION_MODULE, "OVERAGE_TERMS_SECTION.ALLOWANCE_CARRY_FORWARD_CAP", { included, cadence, cap: (meter.carryForwardCap * (seats ?? 1)).toLocaleString() });
   }
 
   return tStatic(UTILITIES_SUBSCRIPTION_SIMULATION_MODULE, "OVERAGE_TERMS_SECTION.ALLOWANCE_PERIODIC", { included, cadence });

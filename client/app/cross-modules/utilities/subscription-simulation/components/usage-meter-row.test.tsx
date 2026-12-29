@@ -199,3 +199,27 @@ describe("UsageMeterRow", () => {
     });
   });
 });
+
+describe("a meter included per seat (spec 013)", () => {
+  const row = (overrides: Partial<MeterUsage>) =>
+    render(
+      <UsageMeterRow
+        meter={meter}
+        entitlementKey={undefined}
+        usage={{ ...usage, included: 12, used: 5, ...overrides }}
+        organizationId={undefined}
+      />,
+    );
+
+  it("shows how the total was reached", () => {
+    row({ includedPerSeat: 6, seats: 2 });
+
+    expect(screen.getByText(/12 included \(6 × 2 seats\)/)).toBeInTheDocument();
+  });
+
+  it("shows the total alone when the server gives no breakdown", () => {
+    row({ includedPerSeat: null, seats: null });
+
+    expect(screen.queryByText(/×/)).not.toBeInTheDocument();
+  });
+});

@@ -174,6 +174,10 @@ export interface MeterTerms {
   overageAllowed: boolean;
   /** No allowance at all: counted, never refused, never billed (spec 010). */
   unlimited?: boolean;
+  /** `includedQuantity` is for each seat bought (spec 013). Absent on older servers. */
+  includedPerSeat?: boolean;
+  /** `includedQuantity` times this subscription's seats on a per-seat meter; null otherwise. */
+  includedTotal?: number | null;
   /**
    * What overage costs in this subscription's own currency, or null. Null covers two cases a
    * client must tell apart from `overageAllowed` alone: overage is blocked outright, or overage
@@ -660,6 +664,9 @@ export interface RecordUsageResult {
   periodStartUtc: string;
   periodEndUtc: string;
   included: number;
+  /** What each seat adds, when `included` is exactly this times `seats` (spec 013). Null otherwise. */
+  includedPerSeat?: number | null;
+  seats?: number | null;
   /** No allowance: Included, Remaining and Overage read 0 and Used is the only figure (spec 010). */
   unlimited?: boolean;
   used: number;

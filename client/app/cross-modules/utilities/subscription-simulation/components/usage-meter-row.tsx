@@ -188,6 +188,16 @@ export const UsageMeterRow = ({
     return t("USAGE_METER_ROW.USED_THIS_PERIOD", { used: current.used, included: current.included, units });
   };
   const periodLine = describePeriod();
+  // Null whenever the total is not exactly seats times the amount, e.g. with units carried in.
+  const perSeatLine =
+    current?.includedPerSeat != null && current.seats != null
+      ? t("USAGE_METER_ROW.PER_SEAT_BREAKDOWN", {
+          count: current.seats,
+          included: current.included.toLocaleString(),
+          perSeat: current.includedPerSeat.toLocaleString(),
+          seats: current.seats.toLocaleString(),
+        })
+      : null;
   // Standalone credits (spec 005) beside the plan's figure, only where an offer sells them.
   const organizationCreditsLine =
     current?.organizationCreditsRemaining != null
@@ -217,6 +227,7 @@ export const UsageMeterRow = ({
         </p>
         <p className="text-xs text-muted-foreground">
           {periodLine}
+          {perSeatLine ? ` · ${perSeatLine}` : null}
           {organizationCreditsLine ? ` · ${organizationCreditsLine}` : null}
         </p>
         {lastResult && (

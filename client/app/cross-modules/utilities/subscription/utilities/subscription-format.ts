@@ -173,12 +173,17 @@ export const formatPrice = (price: {
     : tSubscription("SUBSCRIPTION_FORMAT.PRICE_TAX_EXCLUSIVE", { base: discounted, rate });
 };
 
+/** "6 signatures included" → "6 signatures included per seat", on a meter that gives it per seat. */
+export const perSeatText = (amount: string, meter: { includedPerSeat?: boolean }): string =>
+  meter.includedPerSeat ? tSubscription("SUBSCRIPTION_FORMAT.PER_SEAT", { amount }) : amount;
+
 export const formatMeterAllowance = (meter: {
   displayName: string;
   unitLabel: string;
   includedQuantity: number;
   overageAllowed: boolean;
   unlimited?: boolean;
+  includedPerSeat?: boolean;
   /** Empty or absent means the rater prices overage at zero. */
   rateTables?: { currencyCode: string }[];
 }): string => {
@@ -186,11 +191,14 @@ export const formatMeterAllowance = (meter: {
     return tSubscription("SUBSCRIPTION_FORMAT.ALLOWANCE_UNLIMITED", { unit: meter.unitLabel });
   }
 
-  const included = tSubscription("SUBSCRIPTION_FORMAT.ALLOWANCE_INCLUDED", {
-    count: meter.includedQuantity,
-    quantity: meter.includedQuantity.toLocaleString(),
-    unit: meter.unitLabel,
-  });
+  const included = perSeatText(
+    tSubscription("SUBSCRIPTION_FORMAT.ALLOWANCE_INCLUDED", {
+      count: meter.includedQuantity,
+      quantity: meter.includedQuantity.toLocaleString(),
+      unit: meter.unitLabel,
+    }),
+    meter,
+  );
 
   if (!meter.overageAllowed) {
     return tSubscription("SUBSCRIPTION_FORMAT.ALLOWANCE_THEN_BLOCKED", { included });
@@ -213,7 +221,12 @@ export const formatMeterAllowance = (meter: {
  * hands out a whole month of something costly is an invitation to sign up, consume and leave.
  */
 export const formatTrialAllowance = (
-  meter: { displayName: string; unitLabel: string; includedQuantity: number },
+  meter: {
+    displayName: string;
+    unitLabel: string;
+    includedQuantity: number;
+    includedPerSeat?: boolean;
+  },
   grant: { includedQuantity: number } | undefined,
 ): string => {
   const unit = meter.unitLabel || tSubscription("SUBSCRIPTION_FORMAT.UNIT_FALLBACK");
@@ -226,15 +239,16 @@ export const formatTrialAllowance = (
 
   if (!grant) {
     return tSubscription("SUBSCRIPTION_FORMAT.TRIAL_ALLOWANCE_FULL", {
-      allowance: plural(meter.includedQuantity),
+      allowance: perSeatText(plural(meter.includedQuantity), meter),
     });
   }
 
-  return grant.includedQuantity === meter.includedQuantity
+  // A grant is one fixed amount however many seats there are, so it never equals a per-seat one.
+  return grant.includedQuantity === meter.includedQuantity && !meter.includedPerSeat
     ? plural(grant.includedQuantity)
     : tSubscription("SUBSCRIPTION_FORMAT.TRIAL_ALLOWANCE_INSTEAD", {
         allowance: plural(grant.includedQuantity),
-        usual: meter.includedQuantity.toLocaleString(),
+        usual: perSeatText(meter.includedQuantity.toLocaleString(), meter),
       });
 };
 

@@ -29,6 +29,7 @@ import { describeEntitlementMeterMismatch } from "../utilities/plan-consistency"
 import {
   formatEntitlementLimit,
   formatMeterAllowance,
+  perSeatText,
   formatPrice,
 } from "../utilities/subscription-format";
 
@@ -289,9 +290,12 @@ export const SubscriptionPlanDetailPage = () => {
                       {meter.resetPolicy === "Never"
                         ? t("PLAN_DETAIL_PAGE.RESET_NEVER")
                         : meter.resetPolicy === "CarryForward"
-                          ? t("PLAN_DETAIL_PAGE.RESET_CARRY_FORWARD", {
-                              cap: meter.carryForwardCap ?? 0,
-                            })
+                          ? perSeatText(
+                              t("PLAN_DETAIL_PAGE.RESET_CARRY_FORWARD", {
+                                cap: meter.carryForwardCap ?? 0,
+                              }),
+                              meter,
+                            )
                           : t("PLAN_DETAIL_PAGE.RESET_PERIODIC")}
                     </p>
                     {/* Optional-chained deliberately: a plan stored before the response

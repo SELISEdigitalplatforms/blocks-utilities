@@ -178,3 +178,20 @@ describe("OverageTermsSection", () => {
     }
   });
 });
+
+describe("a meter included per seat (spec 013)", () => {
+  it("shows the total with its breakdown, and a carry-forward cap for every seat", () => {
+    renderSection([
+      {
+        ...blockedMeter,
+        includedQuantity: 6,
+        includedPerSeat: true,
+        includedTotal: 12,
+        resetPolicy: "CarryForward",
+        carryForwardCap: 10,
+      },
+    ]);
+
+    expect(screen.getByText(/12 screenings included \(6 × 2 seats\)/)).toHaveTextContent("up to 20");
+  });
+});

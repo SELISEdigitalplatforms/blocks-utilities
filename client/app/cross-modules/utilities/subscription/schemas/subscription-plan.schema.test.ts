@@ -1074,3 +1074,42 @@ describe("a plan sold to each person", () => {
     expect(issuePaths(result)).toContainEqual(["meters", 0, "subLimits", 1, "quantity"]);
   });
 });
+
+describe("a meter included per seat (spec 013)", () => {
+  const plan = (countsMembers: boolean, meter: Record<string, unknown> = {}) => ({
+    ...validPlan,
+    quantityItems: [
+      { itemKey: "seat", unitLabel: "seat", minQuantity: 1, defaultQuantity: 1, countsMembers },
+    ],
+    meters: [
+      {
+        meterKey: "signature",
+        displayName: "Signatures",
+        unitLabel: "signature",
+        aggregation: 0,
+        includedQuantity: 6,
+        overageAllowed: false,
+        thresholdPercents: [],
+        rateTables: [],
+        includedPerSeat: true,
+        ...meter,
+      },
+    ],
+  });
+
+  it("needs a quantity marked as the seat count, even when there is only one", () => {
+    const unmarked = createSubscriptionPlanSchema().safeParse(plan(false));
+
+    expect(issuePaths(unmarked)).toContainEqual(["quantityItems"]);
+    expect(createSubscriptionPlanSchema().safeParse(plan(true)).success).toBe(true);
+  });
+
+  it.each([{ resetPolicy: 1 }, { unlimited: true, includedQuantity: 0 }])(
+    "is refused where the server refuses it: %o",
+    (meter) => {
+      const result = createSubscriptionPlanSchema().safeParse(plan(true, meter));
+
+      expect(issuePaths(result)).toContainEqual(["meters", 0, "includedPerSeat"]);
+    },
+  );
+});

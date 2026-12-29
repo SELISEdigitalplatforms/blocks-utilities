@@ -1,4 +1,5 @@
 import { useT } from "@seliseblocks/genesis-os";
+import { useEffect } from "react";
 import { useFieldArray, useFormContext, useWatch } from "react-hook-form";
 import { ChevronDown } from "lucide-react";
 import {
@@ -52,12 +53,15 @@ export const StepPricingModel = ({
   retiringPriceId = null,
   existingMeters = [],
   onUpdateMeterRates,
+  offerApplyPerSeatToExisting = false,
 }: {
   isEditing?: boolean;
   existingPrices?: PlanPrice[];
   /** The plan's saved meters, whose overage rates can be edited on their own — see the editor. */
   existingMeters?: PlanMeter[];
   onUpdateMeterRates?: OnSaveMeterRates;
+  /** Editing a plan that has subscribers: offer to push the per-seat settings to them too. */
+  offerApplyPerSeatToExisting?: boolean;
   onRetirePrice?: (priceId: string) => void;
   onUpdatePriceTax?: (priceId: string, taxPercent?: number, taxMode?: "Exclusive" | "Inclusive") => Promise<void>;
   onUpdatePriceAmount?: OnUpdatePriceAmount;
@@ -65,7 +69,8 @@ export const StepPricingModel = ({
   retiringPriceId?: string | null;
 }) => {
   const { t } = useT("utilities.subscription.plan-builder");
-  const { control, setValue } = useFormContext<CreateSubscriptionPlanFormValues>();
+  const { control, setValue, getFieldState, trigger } =
+    useFormContext<CreateSubscriptionPlanFormValues>();
 
   const requirePaymentMethodUpfront = useWatch({
     control,
@@ -78,6 +83,7 @@ export const StepPricingModel = ({
   const meterValues = useWatch({ control, name: "meters" });
   const includedLabel = (meter: (typeof meterValues)[number] | undefined): string => {
     if (meter?.resetPolicy === 1) return t("STEP_PRICING_MODEL.INCLUDED_LIFETIME");
+    if (meter?.includedPerSeat && !isUserWise) return t("STEP_PRICING_MODEL.INCLUDED_PER_SEAT");
     if (meter?.unitLabel) return t("STEP_PRICING_MODEL.INCLUDED_PER_PERIOD_UNIT", { unit: meter.unitLabel });
     return t("STEP_PRICING_MODEL.INCLUDED_PER_PERIOD");
   };
@@ -88,8 +94,37 @@ export const StepPricingModel = ({
   const priceValues = useWatch({ control, name: "prices" });
   const isUserWise = useWatch({ control, name: "subscriberScope" }) === "User";
   const placesMode = placesModeOf(quantityItemValues, priceValues);
-  // One item needs no mark — it is the one that counts people by elimination.
-  const needsCountingMark = isUserWise && quantityItems.fields.length > 1;
+  const hasPerSeatMeter = !isUserWise && (meterValues ?? []).some((meter) => meter?.includedPerSeat);
+  // On a user-wise plan one item needs no mark — it counts people by elimination. A per-seat meter
+  // needs it even then (spec 013), because the server does not guess what a seat is.
+  const needsCountingMark = isUserWise ? quantityItems.fields.length > 1 : hasPerSeatMeter;
+  const applyPerSeatToExisting = useWatch({
+    control,
+    name: "applyIncludedPerSeatToExistingSubscribers",
+  });
+  // Offered when a per-seat setting is on, or was on and is being switched off. Never hidden while
+  // ticked, or the save would do something the author can no longer see.
+  const showApplyPerSeat =
+    offerApplyPerSeatToExisting &&
+    !isUserWise &&
+    (hasPerSeatMeter ||
+      applyPerSeatToExisting ||
+      existingMeters.some((meter) => meter.includedPerSeat));
+
+  // A lone quantity is ticked where the author sees it and can undo it; among several, a wrong
+  // guess would multiply the allowance by the wrong number, so the author chooses.
+  const markOnlyQuantityAsSeats = () => {
+    if (quantityItems.fields.length === 1) {
+      setValue("quantityItems.0.countsMembers", true, { shouldDirty: true });
+    }
+  };
+
+  // The "exactly one" error is filed on the list but fixed by a checkbox inside it or on a meter,
+  // which React Hook Form does not re-check by itself.
+  const seatMarks = (quantityItemValues ?? []).filter((item) => item?.countsMembers).length;
+  useEffect(() => {
+    if (getFieldState("quantityItems").error) void trigger("quantityItems");
+  }, [seatMarks, hasPerSeatMeter, getFieldState, trigger]);
 
   return (
     <div className="space-y-6">
@@ -208,7 +243,11 @@ export const StepPricingModel = ({
                             onCheckedChange={(checked) => inputField.onChange(checked === true)}
                           />
                         </FormControl>
-                        <FormLabel className="!m-0 text-xs">{t("STEP_PRICING_MODEL.COUNTS_PEOPLE")}</FormLabel>
+                        <FormLabel className="!m-0 text-xs">
+                          {isUserWise
+                            ? t("STEP_PRICING_MODEL.COUNTS_PEOPLE")
+                            : t("STEP_PRICING_MODEL.COUNTS_SEATS")}
+                        </FormLabel>
                       </div>
                     </FormItem>
                   )}
@@ -278,6 +317,7 @@ export const StepPricingModel = ({
               includedQuantity: 0,
               overageAllowed: true,
               unlimited: false,
+              includedPerSeat: false,
               thresholdPercents: [],
               rateTables: [],
               subLimits: [],
@@ -377,6 +417,41 @@ export const StepPricingModel = ({
                   </FormItem>
                 )}
               />
+              {!isUserWise &&
+              !meterValues?.[index]?.unlimited &&
+              meterValues?.[index]?.resetPolicy !== 1 ? (
+                <FormField
+                  control={control}
+                  name={`meters.${index}.includedPerSeat`}
+                  render={({ field: inputField }) => (
+                    <FormItem>
+                      <div className="flex items-center gap-2">
+                        <FormControl>
+                          <Checkbox
+                            checked={inputField.value}
+                            // Still clearable once the last quantity is removed.
+                            disabled={quantityItems.fields.length === 0 && !inputField.value}
+                            onCheckedChange={(checked) => {
+                              const perSeat = checked === true;
+                              inputField.onChange(perSeat);
+                              if (perSeat) markOnlyQuantityAsSeats();
+                            }}
+                          />
+                        </FormControl>
+                        <FormLabel className="!m-0 text-xs">
+                          {t("STEP_PRICING_MODEL.PER_SEAT")}
+                        </FormLabel>
+                      </div>
+                      <FormDescription className="text-xs">
+                        {quantityItems.fields.length === 0
+                          ? t("STEP_PRICING_MODEL.PER_SEAT_NEEDS_QUANTITY")
+                          : t("STEP_PRICING_MODEL.PER_SEAT_HINT")}
+                      </FormDescription>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+              ) : null}
               {meterValues?.[index]?.resetPolicy !== 1 && (
                 <FormField
                   control={control}
@@ -393,6 +468,7 @@ export const StepPricingModel = ({
                               if (unlimited) {
                                 // Spec 010: nothing defined relative to an allowance survives.
                                 setValue(`meters.${index}.includedQuantity`, 0);
+                                setValue(`meters.${index}.includedPerSeat`, false);
                                 setValue(`meters.${index}.overageAllowed`, false);
                                 setValue(`meters.${index}.rateTables`, []);
                                 setValue(`meters.${index}.thresholdPercents`, []);
@@ -424,6 +500,7 @@ export const StepPricingModel = ({
                         if (policy === 1) {
                           setValue(`meters.${index}.overageAllowed`, false);
                           setValue(`meters.${index}.rateTables`, []);
+                          setValue(`meters.${index}.includedPerSeat`, false);
                         }
                         // The cap belongs to carry-forward alone. Left behind on a switch it
                         // would submit a field the server rejects for that policy.
@@ -474,6 +551,9 @@ export const StepPricingModel = ({
                       </FormControl>
                       <p className="text-xs text-muted-foreground">
                         {t("STEP_PRICING_MODEL.CARRY_CAP_HINT")}
+                        {hasPerSeatMeter && meterValues[index].includedPerSeat
+                          ? ` ${t("STEP_PRICING_MODEL.CARRY_CAP_PER_SEAT")}`
+                          : null}
                       </p>
                       <FormMessage />
                     </FormItem>
@@ -566,6 +646,25 @@ export const StepPricingModel = ({
             </CardListItem>
           ))}
         </CardListShell>
+        {showApplyPerSeat ? (
+          <FormField
+            control={control}
+            name="applyIncludedPerSeatToExistingSubscribers"
+            render={({ field }) => (
+              <FormItem className="flex items-start gap-2 space-y-0">
+                <FormControl>
+                  <Checkbox
+                    checked={field.value === true}
+                    onCheckedChange={(value) => field.onChange(value === true)}
+                  />
+                </FormControl>
+                <FormLabel className="!m-0 text-xs font-normal leading-snug text-muted-foreground">
+                  {t("STEP_PRICING_MODEL.APPLY_PER_SEAT_TO_EXISTING")}
+                </FormLabel>
+              </FormItem>
+            )}
+          />
+        ) : null}
         {(meterValues ?? []).some((meter) => meter.resetPolicy !== 1) && (
           <div className="grid gap-2 rounded-lg border p-3 sm:grid-cols-2">
             <FormField

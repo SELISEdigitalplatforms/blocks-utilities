@@ -173,6 +173,8 @@ const meterSchema = () =>
   carryForwardCap: z.coerce.number<number>().positive(zod3Messages.numberPositive).optional(),
   overageAllowed: z.boolean(),
   unlimited: z.boolean().default(false),
+  /** The included amount is for each seat bought (spec 013). Ignored on a user-wise plan. */
+  includedPerSeat: z.boolean().default(false),
   thresholdPercents: z.array(
     z
       .number()
@@ -351,7 +353,7 @@ const quantityItemSchema = () =>
       wholeNumber().positive(zod3Messages.numberPositive).optional(),
     ),
     quantityDiscountTiers: z.array(quantityDiscountTierSchema()).default([]),
-    /** Which quantity is how many people a user-wise plan seats. Ignored on any other plan. */
+    /** Which quantity is the seat count: a user-wise plan's people, or a per-seat meter's multiplier. */
     countsMembers: z.boolean().default(false),
   })
   .superRefine((item, context) => {
@@ -580,6 +582,8 @@ export const buildSubscriptionPlanSchema = ({ requirePrice }: { requirePrice: bo
       meterCredits: z.array(meterCreditSchema()).default([]),
       /** Editing only: push changed credit terms to subscribers already on the plan. */
       applyCreditTermsToExistingSubscribers: z.boolean().default(false),
+      /** Editing only: push the per-seat settings to subscribers already on the plan. */
+      applyIncludedPerSeatToExistingSubscribers: z.boolean().default(false),
       prices: z.array(subscriptionPriceFieldsSchema()),
     })
     .superRefine((plan, context) => {
@@ -748,6 +752,15 @@ export const buildSubscriptionPlanSchema = ({ requirePrice }: { requirePrice: bo
           });
         }
 
+        // Spec 013. The builder clears the setting when either is chosen; same backstop as above.
+        if (meter.includedPerSeat && (meter.unlimited || meter.resetPolicy === 1)) {
+          context.addIssue({
+            code: "custom",
+            path: ["meters", index, "includedPerSeat"],
+            message: tSubscription("SUBSCRIPTION_PLAN_SCHEMA.PER_SEAT_CONFLICT"),
+          });
+        }
+
         if (meter.resetPolicy === 1 && (meter.overageAllowed || meter.rateTables.length > 0)) {
           context.addIssue({
             code: "custom",
@@ -757,6 +770,20 @@ export const buildSubscriptionPlanSchema = ({ requirePrice }: { requirePrice: bo
           });
         }
       });
+
+      // Spec 013. Even a single quantity has to be marked, exactly as the server requires. A
+      // user-wise plan never sends the setting, so there is nothing to check there.
+      if (
+        plan.subscriberScope !== "User" &&
+        plan.meters.some((meter) => meter.includedPerSeat) &&
+        plan.quantityItems.filter((item) => item.countsMembers).length !== 1
+      ) {
+        context.addIssue({
+          code: "custom",
+          path: ["quantityItems"],
+          message: tSubscription("SUBSCRIPTION_PLAN_SCHEMA.MARK_SEAT_ITEM"),
+        });
+      }
 
       plan.entitlements.forEach((entitlement, index) => {
         if (entitlement.meterKey && !meterKeys.has(entitlement.meterKey)) {
@@ -1009,6 +1036,7 @@ export const defaultSubscriptionPlanFormValues: CreateSubscriptionPlanFormValues
   trialGrants: [],
   meterCredits: [],
   applyCreditTermsToExistingSubscribers: false,
+  applyIncludedPerSeatToExistingSubscribers: false,
   // One empty row, not none: a plan needs a price, and an admin who never notices the section is
   // the one who ends up with a plan nobody can subscribe to.
   prices: [defaultSubscriptionPriceFormValues],
