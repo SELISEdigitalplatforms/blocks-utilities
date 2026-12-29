@@ -666,6 +666,97 @@ public sealed class PlanDefinitionRequestValidatorTests
             error.ErrorCode == "subscription_entitlement_limit_invalid");
     }
 
+    // ------------------------------------------------------------ included per seat (spec 013)
+
+    [Fact]
+    public async Task A_per_seat_meter_on_a_plan_with_one_marked_seat_item_is_valid()
+    {
+        var result = await new PlanDefinitionRequestValidator().ValidateAsync(RequestWithPerSeatMeter());
+
+        result.IsValid.Should().BeTrue(string.Join("; ", result.Errors.Select(error => error.ErrorMessage)));
+    }
+
+    [Theory]
+    [InlineData(1, 0)]
+    [InlineData(2, 0)]
+    [InlineData(2, 2)]
+    public async Task A_per_seat_meter_needs_exactly_one_marked_seat_item(int items, int marked)
+    {
+        var request = RequestWithPerSeatMeter();
+        request.QuantityItems = Enumerable.Range(0, items)
+            .Select(index => new PlanQuantityItemRequest
+            {
+                ItemKey = $"item-{index}",
+                UnitLabel = "seat",
+                CountsMembers = index < marked
+            })
+            .ToList();
+
+        var result = await new PlanDefinitionRequestValidator().ValidateAsync(request);
+
+        result.Errors.Should().Contain(error =>
+            error.ErrorCode == "subscription_per_seat_meter_seat_item_required",
+            "the box must be ticked even on a plan selling one quantity (spec 013, decided 2026-12-08)");
+    }
+
+    [Fact]
+    public async Task A_per_seat_meter_cannot_be_unlimited()
+    {
+        var request = RequestWithPerSeatMeter();
+        request.Meters[0].Unlimited = true;
+        request.Meters[0].IncludedQuantity = 0;
+
+        var result = await new PlanDefinitionRequestValidator().ValidateAsync(request);
+
+        result.Errors.Should().Contain(error =>
+            error.ErrorCode == "subscription_per_seat_meter_unlimited_invalid");
+    }
+
+    [Fact]
+    public async Task A_per_seat_meter_cannot_be_a_lifetime_meter()
+    {
+        var request = RequestWithPerSeatMeter();
+        request.Meters[0].ResetPolicy = MeterResetPolicy.Never;
+
+        var result = await new PlanDefinitionRequestValidator().ValidateAsync(request);
+
+        result.Errors.Should().Contain(error =>
+            error.ErrorCode == "subscription_per_seat_meter_lifetime_invalid");
+    }
+
+    [Fact]
+    public async Task Without_the_flag_no_seat_item_is_needed()
+    {
+        var request = RequestWithPerSeatMeter();
+        request.Meters[0].IncludedPerSeat = false;
+        request.QuantityItems = [];
+
+        var result = await new PlanDefinitionRequestValidator().ValidateAsync(request);
+
+        result.IsValid.Should().BeTrue(string.Join("; ", result.Errors.Select(error => error.ErrorMessage)));
+    }
+
+    private static UpdatePlanRequest RequestWithPerSeatMeter() => new()
+    {
+        DisplayName = "Signature per seat",
+        QuantityItems =
+        [
+            new PlanQuantityItemRequest { ItemKey = "seat", UnitLabel = "seat", CountsMembers = true }
+        ],
+        Meters =
+        [
+            new PlanMeterRequest
+            {
+                MeterKey = "signature",
+                DisplayName = "Signature",
+                UnitLabel = "signature",
+                IncludedQuantity = 6,
+                ResetPolicy = MeterResetPolicy.Periodic,
+                IncludedPerSeat = true
+            }
+        ]
+    };
+
     private static UpdatePlanRequest RequestWithUnlimitedMeter() => new()
     {
         DisplayName = "Enterprise",

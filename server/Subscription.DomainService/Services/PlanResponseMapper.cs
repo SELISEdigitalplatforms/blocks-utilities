@@ -94,6 +94,7 @@ public sealed class PlanResponseMapper : IPlanResponseMapper
                     IncludedQuantity = meter.IncludedQuantity,
                     OverageAllowed = meter.OverageAllowed,
                     Unlimited = meter.Unlimited,
+                    IncludedPerSeat = meter.IncludedPerSeat,
                     ThresholdPercents = [.. meter.ThresholdPercents],
                     SubLimits = [.. meter.EffectiveSubLimits().Select(DescribeSubLimit)],
                     RateTables = meter.RateTables
