@@ -258,3 +258,23 @@ describe("formatEntitlementLimit", () => {
     ).toBe("Up to 500 screening");
   });
 });
+
+describe("a meter included per seat (spec 013)", () => {
+  const meter = {
+    displayName: "Signatures",
+    unitLabel: "signature",
+    includedQuantity: 6,
+    overageAllowed: false,
+    includedPerSeat: true,
+  };
+
+  it("says the amount is per seat", () => {
+    expect(formatMeterAllowance(meter)).toBe("6 signatures included per seat, then blocked");
+  });
+
+  it("does not call a fixed trial grant equal to a per-seat allowance", () => {
+    expect(formatTrialAllowance(meter, { includedQuantity: 6 })).toBe(
+      "6 signatures, instead of the usual 6 per seat",
+    );
+  });
+});

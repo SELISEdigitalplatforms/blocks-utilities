@@ -48,9 +48,11 @@ const toPlanDefinition = (values: CreateSubscriptionPlanFormValues) => ({
     maxQuantity: item.maxQuantity,
     defaultQuantity: item.defaultQuantity,
     trialMaxQuantity: item.trialMaxQuantity,
-    // Sent only where it means something, so flipping a draft back to organization-wise leaves
-    // no stray mark behind on the stored plan.
-    countsMembers: values.subscriberScope === "User" && item.countsMembers,
+    // Sent only where it means something — a user-wise plan, or a per-seat meter (spec 013) — so
+    // a draft that no longer needs it leaves no stray mark behind on the stored plan.
+    countsMembers:
+      (values.subscriberScope === "User" || values.meters.some((meter) => meter.includedPerSeat)) &&
+      item.countsMembers,
     // Omitted rather than sent empty: an empty array and an absent field mean the same thing to
     // the API, and sending one keeps a plan with no bands looking like a plan whose bands were
     // deleted.
@@ -75,6 +77,8 @@ const toPlanDefinition = (values: CreateSubscriptionPlanFormValues) => ({
     includedQuantity: meter.includedQuantity,
     overageAllowed: meter.overageAllowed,
     unlimited: meter.unlimited,
+    // The server refuses it on a user-wise plan, where every person already has the full amount.
+    includedPerSeat: values.subscriberScope !== "User" && meter.includedPerSeat,
     thresholdPercents: meter.thresholdPercents,
     rateTables: meter.rateTables.map((table) => ({
       currencyCode: table.currencyCode,
@@ -163,6 +167,8 @@ export const toUpdatePlanRequest = (
   organizationId: organizationId ?? undefined,
   ...toPlanDefinition(values),
   applyCreditTermsToExistingSubscribers: values.applyCreditTermsToExistingSubscribers === true,
+  applyIncludedPerSeatToExistingSubscribers:
+    values.applyIncludedPerSeatToExistingSubscribers === true,
 });
 
 /** Response enums arrive as names; the form and the request body both want the number. */
@@ -260,6 +266,8 @@ export const planToFormValues = (
     includedQuantity: meter.includedQuantity,
     overageAllowed: meter.overageAllowed,
     unlimited: meter.unlimited ?? false,
+    // Read back, not defaulted: a dropped setting would cut new subscribers to one seat's amount.
+    includedPerSeat: meter.includedPerSeat ?? false,
     thresholdPercents: meter.thresholdPercents ?? [],
     rateTables: (meter.rateTables ?? []).map((table) => ({
       currencyCode: table.currencyCode,

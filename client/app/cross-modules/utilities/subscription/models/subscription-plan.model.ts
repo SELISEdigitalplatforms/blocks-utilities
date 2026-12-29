@@ -144,7 +144,10 @@ export interface PlanQuantityItem {
   trialMaxQuantity?: number | null;
   /** Optional for the same reason trial grants are: plans stored before this lack it. */
   quantityDiscountTiers?: QuantityDiscountTier[];
-  /** Whether this quantity is how many people a user-wise plan seats. Absent on older responses. */
+  /**
+   * Whether this quantity is the seat count: how many people a user-wise plan seats, or what a
+   * per-seat meter multiplies by. Absent on older responses.
+   */
   countsMembers?: boolean;
 }
 
@@ -182,6 +185,8 @@ export interface PlanMeter {
   overageAllowed: boolean;
   /** No allowance at all: counted, never refused, never billed (spec 010). Absent on older plans. */
   unlimited?: boolean;
+  /** The included amount is for each seat bought, pooled for the organization (spec 013). Absent on older plans. */
+  includedPerSeat?: boolean;
   thresholdPercents: number[];
   /**
    * Empty when overage cannot be priced. Optional rather than required because a plan stored
@@ -403,6 +408,7 @@ export interface CreatePlanMeterRequest {
   includedQuantity: number;
   overageAllowed: boolean;
   unlimited: boolean;
+  includedPerSeat: boolean;
   thresholdPercents: number[];
   rateTables: {
     currencyCode: string;
@@ -492,6 +498,11 @@ export interface UpdateSubscriptionPlanRequest {
    * tax, or pausing and ending sales — immediately, emailing each one the change reaches.
    */
   applyCreditTermsToExistingSubscribers?: boolean;
+  /**
+   * Also give subscribers already on the plan every meter's current per-seat setting, from their
+   * next usage window (spec 013).
+   */
+  applyIncludedPerSeatToExistingSubscribers?: boolean;
   displayName: string;
   description?: string;
   featuresJson?: string;

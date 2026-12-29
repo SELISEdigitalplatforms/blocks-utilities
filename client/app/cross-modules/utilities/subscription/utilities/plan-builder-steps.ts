@@ -37,6 +37,7 @@ export const PLAN_BUILDER_STEP_OF_FIELD: Record<
   usageInterval: 2,
   usageIntervalCount: 2,
   meters: 2,
+  applyIncludedPerSeatToExistingSubscribers: 2,
   requirePaymentMethodUpfront: 2,
 
   // 3 — What the plan grants

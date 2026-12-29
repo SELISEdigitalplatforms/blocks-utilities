@@ -202,6 +202,7 @@ const PlanBuilderWizard = ({
       resetPolicy: meter?.resetPolicy ?? 0,
       overageAllowed: meter?.overageAllowed ?? false,
       unlimited: meter?.unlimited ?? false,
+      includedPerSeat: draft.subscriberScope !== "User" && (meter?.includedPerSeat ?? false),
       // Only the currency matters to the summary — its presence is what decides whether
       // overage reads as billed or given away.
       rateTables: (meter?.rateTables ?? [])
@@ -397,6 +398,7 @@ const PlanBuilderWizard = ({
                         retiringPriceId={retiringPriceId}
                         existingMeters={existingMeters}
                         onUpdateMeterRates={onUpdateMeterRates}
+                        offerApplyPerSeatToExisting={isEditing && hasSubscribers}
                       />
                     )}
                     {currentStep === 3 && <StepUsageLimits />}

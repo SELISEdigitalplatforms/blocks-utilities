@@ -19,14 +19,20 @@ import {
 } from "../../schemas/subscription-plan.schema";
 import { StepPricingModel } from "./step-pricing-model";
 
-const Harness = ({ values }: { values?: Partial<CreateSubscriptionPlanFormValues> }) => {
+const Harness = ({
+  values,
+  offerApplyPerSeatToExisting,
+}: {
+  values?: Partial<CreateSubscriptionPlanFormValues>;
+  offerApplyPerSeatToExisting?: boolean;
+}) => {
   const form = useForm<CreateSubscriptionPlanFormValues>({
     defaultValues: { ...defaultSubscriptionPlanFormValues, ...values },
   });
 
   return (
     <FormProvider {...form}>
-      <StepPricingModel />
+      <StepPricingModel offerApplyPerSeatToExisting={offerApplyPerSeatToExisting} />
     </FormProvider>
   );
 };
@@ -48,6 +54,9 @@ const ValidatedHarness = ({ values }: { values?: Partial<CreateSubscriptionPlanF
   return (
     <FormProvider {...form}>
       <StepPricingModel />
+      <button type="button" onClick={() => void form.trigger()}>
+        validate
+      </button>
     </FormProvider>
   );
 };
@@ -354,5 +363,129 @@ describe("capping how fast a meter is spent", () => {
     await user.type(firstCount, "6");
 
     await waitFor(() => expect(secondCount).toHaveAttribute("aria-invalid", "false"));
+  });
+});
+
+describe("a meter included per seat (spec 013)", () => {
+  const values = (
+    meter: Partial<CreateSubscriptionPlanFormValues["meters"][number]> = {},
+    overrides: Partial<CreateSubscriptionPlanFormValues> = {},
+  ): Partial<CreateSubscriptionPlanFormValues> => ({
+    quantityItems: [
+      {
+        itemKey: "seat",
+        unitLabel: "seat",
+        minQuantity: 1,
+        defaultQuantity: 1,
+        quantityDiscountTiers: [],
+        countsMembers: false,
+      },
+    ],
+    meters: [
+      {
+        meterKey: "signature",
+        displayName: "Signatures",
+        unitLabel: "signature",
+        aggregation: 0,
+        resetPolicy: 0,
+        quantityScale: 0,
+        includedQuantity: 6,
+        overageAllowed: false,
+        unlimited: false,
+        includedPerSeat: false,
+        thresholdPercents: [],
+        rateTables: [],
+        subLimits: [],
+        ...meter,
+      },
+    ],
+    ...overrides,
+  });
+  const perSeat = () => screen.queryByRole("checkbox", { name: "Included amount is per seat" });
+  const seatMark = () => screen.queryByRole("checkbox", { name: "This quantity is the seat count" });
+  const applyToExisting = () =>
+    screen.queryByRole("checkbox", { name: /Also apply the per-seat settings/ });
+
+  it("marks the only quantity as the seat count, and lets the author undo it", async () => {
+    const user = userEvent.setup();
+    render(<Harness values={values()} />);
+
+    expect(seatMark()).not.toBeInTheDocument();
+    await user.click(perSeat()!);
+
+    expect(seatMark()).toBeChecked();
+    expect(screen.getByLabelText("Included per seat, per period")).toBeInTheDocument();
+
+    await user.click(seatMark()!);
+
+    expect(seatMark()).not.toBeChecked();
+  });
+
+  it("leaves the choice to the author when there are several quantities", async () => {
+    const user = userEvent.setup();
+    const [seat] = values().quantityItems!;
+    render(
+      <Harness
+        values={values({}, { quantityItems: [seat, { ...seat, itemKey: "workspace", unitLabel: "workspace" }] })}
+      />,
+    );
+
+    await user.click(perSeat()!);
+
+    const marks = screen.getAllByRole("checkbox", { name: "This quantity is the seat count" });
+    expect(marks).toHaveLength(2);
+    marks.forEach((mark) => expect(mark).not.toBeChecked());
+  });
+
+  it.each([
+    ["the seat count is ticked", () => seatMark()!],
+    ["per seat is switched off", () => perSeat()!],
+  ])("drops the missing seat count error once %s", async (_, control) => {
+    const user = userEvent.setup();
+    const message = /mark exactly one quantity as the seat count/;
+    render(<ValidatedHarness values={values({ includedPerSeat: true })} />);
+
+    await user.click(screen.getByRole("button", { name: "validate" }));
+    expect(await screen.findByText(message)).toBeInTheDocument();
+
+    await user.click(control());
+
+    await waitFor(() => expect(screen.queryByText(message)).not.toBeInTheDocument());
+  });
+
+  it("cannot be switched on without a quantity to multiply by", () => {
+    render(<Harness values={values({}, { quantityItems: [] })} />);
+
+    expect(perSeat()).toBeDisabled();
+  });
+
+  it.each([
+    ["an unlimited meter", values({ unlimited: true })],
+    ["a lifetime meter", values({ resetPolicy: 1 })],
+    ["a plan sold to each person", values({}, { subscriberScope: "User" })],
+  ])("is not offered on %s", (_, formValues) => {
+    render(<Harness values={formValues} />);
+
+    expect(perSeat()).not.toBeInTheDocument();
+  });
+
+  it("is cleared when the meter becomes unlimited", async () => {
+    const user = userEvent.setup();
+    render(<Harness values={values({ includedPerSeat: true })} />);
+    const unlimited = screen.getByRole("checkbox", { name: /^Unlimited/ });
+
+    await user.click(unlimited);
+    await user.click(unlimited);
+
+    expect(perSeat()).not.toBeChecked();
+  });
+
+  it("offers existing subscribers the change only on a plan that has them", () => {
+    const { unmount } = render(<Harness values={values({ includedPerSeat: true })} />);
+    expect(applyToExisting()).not.toBeInTheDocument();
+    unmount();
+
+    render(<Harness values={values({ includedPerSeat: true })} offerApplyPerSeatToExisting />);
+    expect(applyToExisting()).not.toBeChecked();
   });
 });

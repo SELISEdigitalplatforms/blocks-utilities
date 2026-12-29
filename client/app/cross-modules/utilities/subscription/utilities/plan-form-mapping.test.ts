@@ -624,3 +624,38 @@ describe("a plan sold to each person", () => {
     expect(toUpdatePlanRequest(values, "org-1").quantityItems[0].countsMembers).toBe(false);
   });
 });
+
+describe("a meter included per seat (spec 013)", () => {
+  const perSeatPlan = (overrides: Partial<SubscriptionPlan> = {}) => {
+    const plan = storedPlan(overrides);
+    plan.quantityItems[0] = { ...plan.quantityItems[0], countsMembers: true };
+    plan.meters[0] = { ...plan.meters[0], includedPerSeat: true };
+    return plan;
+  };
+
+  it("survives an unrelated edit, with the seat mark it depends on", () => {
+    const request = toUpdatePlanRequest(planToFormValues(perSeatPlan()), "org-1");
+
+    expect(request.meters[0].includedPerSeat).toBe(true);
+    expect(request.quantityItems[0].countsMembers).toBe(true);
+  });
+
+  it("is never sent on a plan sold to each person", () => {
+    const request = toUpdatePlanRequest(
+      planToFormValues(perSeatPlan({ subscriberScope: 1 })),
+      "org-1",
+    );
+
+    expect(request.meters[0].includedPerSeat).toBe(false);
+  });
+
+  it("reaches existing subscribers only when asked", () => {
+    const values = planToFormValues(perSeatPlan());
+
+    expect(toUpdatePlanRequest(values, "org-1").applyIncludedPerSeatToExistingSubscribers).toBe(false);
+    expect(
+      toUpdatePlanRequest({ ...values, applyIncludedPerSeatToExistingSubscribers: true }, "org-1")
+        .applyIncludedPerSeatToExistingSubscribers,
+    ).toBe(true);
+  });
+});

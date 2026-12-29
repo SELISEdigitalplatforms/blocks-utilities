@@ -123,6 +123,7 @@ export const MeterPaceFields = ({
       usageIntervalCount: Number(usageIntervalCount ?? 1),
       resetPolicy: Number(meter?.resetPolicy ?? 0),
       overageAllowed: meter?.overageAllowed ?? false,
+      includedPerSeat: meter?.includedPerSeat ?? false,
       carryForwardCap:
         meter?.carryForwardCap === undefined ? undefined : Number(meter.carryForwardCap),
     },

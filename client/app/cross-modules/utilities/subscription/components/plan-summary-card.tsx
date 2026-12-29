@@ -15,6 +15,7 @@ import {
   formatMeterAllowance,
   formatPrice,
   formatTrialAllowance,
+  perSeatText,
 } from "../utilities/subscription-format";
 import { tSubscription } from "../utilities/subscription-i18n";
 import { describeQuantityBand } from "../utilities/quantity-discount-format";
@@ -51,6 +52,7 @@ export interface PlanSummaryData {
     carryForwardCap?: number | null;
     overageAllowed: boolean;
     unlimited?: boolean;
+    includedPerSeat?: boolean;
     /** Drives whether overage is described as billed or given away. */
     rateTables?: { currencyCode: string }[];
     /** Every pace limit, as a stored plan reports them. Empty or absent when there are none. */
@@ -108,6 +110,7 @@ const describeMeterReset = (meter: {
   resetPolicy?: number | string;
   carryForwardCap?: number | null;
   unitLabel?: string;
+  includedPerSeat?: boolean;
 }): string => {
   if (meter.resetPolicy === 1 || meter.resetPolicy === "Never") {
     return tSubscription("PLAN_SUMMARY_CARD.RESET_NEVER");
@@ -115,10 +118,13 @@ const describeMeterReset = (meter: {
 
   if (meter.resetPolicy === 2 || meter.resetPolicy === "CarryForward") {
     return meter.carryForwardCap
-      ? tSubscription("PLAN_SUMMARY_CARD.RESET_ROLLOVER_CAPPED", {
-          cap: meter.carryForwardCap,
-          unit: meter.unitLabel ?? tSubscription("PLAN_SUMMARY_CARD.UNITS_FALLBACK"),
-        })
+      ? perSeatText(
+          tSubscription("PLAN_SUMMARY_CARD.RESET_ROLLOVER_CAPPED", {
+            cap: meter.carryForwardCap,
+            unit: meter.unitLabel ?? tSubscription("PLAN_SUMMARY_CARD.UNITS_FALLBACK"),
+          }),
+          meter,
+        )
       : tSubscription("PLAN_SUMMARY_CARD.RESET_ROLLOVER");
   }
 
