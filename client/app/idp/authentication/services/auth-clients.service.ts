@@ -1,4 +1,3 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
 import { serviceInstances } from "@/lib/http-client";
 import { APIResponse } from "@/models/api-response";
 import {

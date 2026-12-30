@@ -134,7 +134,6 @@ const FindTab = ({
           ) : (
             <div className="max-h-96 space-y-2 overflow-y-auto">
               {result.documents.map((document, index) => (
-                // eslint-disable-next-line react/no-array-index-key -- documents carry no stable id of their own once redacted
                 <pre key={index} className="overflow-x-auto rounded-md bg-muted p-3 text-xs">
                   {prettyPrint(document)}
                 </pre>
