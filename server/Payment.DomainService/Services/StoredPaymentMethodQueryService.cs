@@ -184,7 +184,8 @@ public sealed class StoredPaymentMethodQueryService :
         return scopes;
     }
 
-    private static StoredPaymentMethodResponse Map(
+    /// <summary>The caller-facing shape of a card: never its token or its holder.</summary>
+    public static StoredPaymentMethodResponse Map(
         StoredPaymentMethod method) =>
         new()
         {

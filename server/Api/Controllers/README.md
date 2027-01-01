@@ -37,7 +37,7 @@ A resource with no row answers 403 for every endpoint that names it.
 | `blocks-utilities::payment::manage-refund` | `POST /payments/{id}/refunds` |
 | `blocks-utilities::payment::read-capture` | `GET /payments/{id}/captures/{captureId}` |
 | `blocks-utilities::payment::manage-capture` | `POST /payments/{id}/captures` |
-| `blocks-utilities::payment-method::read` | `GET /payments/payment-methods` |
+| `blocks-utilities::payment-method::read` | `GET /payments/payment-methods`, `GET /subscriptions/current/payment-method` |
 | `blocks-utilities::payment-method::manage` | `DELETE /payments/payment-methods/{id}` |
 | `blocks-utilities::payment-provider::read` | `GET /payments/providers` |
 | `blocks-utilities::payment-provider::manage` | `PUT /payments/providers/{id}`, `POST /payments/providers/{id}/rotate`, `POST /payments/providers` |
