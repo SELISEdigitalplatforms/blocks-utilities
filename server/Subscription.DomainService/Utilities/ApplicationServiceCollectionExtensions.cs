@@ -356,6 +356,9 @@ public static class ApplicationServiceCollectionExtensions
             ISubscriptionCheckoutService,
             SubscriptionCheckoutService>();
         services.AddScoped<
+            ISubscriptionPaymentMethodService,
+            SubscriptionPaymentMethodService>();
+        services.AddScoped<
             ISubscriptionCancellationService,
             SubscriptionCancellationService>();
         services.AddScoped<

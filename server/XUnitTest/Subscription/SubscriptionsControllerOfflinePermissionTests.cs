@@ -31,6 +31,14 @@ public sealed class SubscriptionsControllerOfflinePermissionTests
             "blocks-utilities::subscription::manage-invoice");
     }
 
+    [Fact]
+    public void The_organizations_card_asks_for_the_payment_method_permission()
+    {
+        ScopeOf(nameof(SubscriptionsController.GetCurrentPaymentMethod)).Should().Be(
+            "blocks-utilities::payment-method::read",
+            "subscription::read is held by people who must not see card details");
+    }
+
     private static string? ScopeOf(string actionName) =>
         typeof(SubscriptionsController).GetMethod(actionName)!
             .GetCustomAttributes()

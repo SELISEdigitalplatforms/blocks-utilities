@@ -32,6 +32,7 @@ public sealed class SubscriptionsController : ControllerBase
     private readonly ISubscriptionInvoiceDocumentService _invoiceDocuments;
     private readonly ISubscriptionQuantityChangeService _quantityChange;
     private readonly ISubscriptionMemberService _members;
+    private readonly ISubscriptionPaymentMethodService _paymentMethods;
     private readonly ISubscriptionFinancialDocumentHistoryService _documents;
     private readonly ISubscriptionContextResolver _contextResolver;
     private readonly ISubscriptionAuditTrail _audit;
@@ -46,6 +47,7 @@ public sealed class SubscriptionsController : ControllerBase
         ISubscriptionFinancialDocumentHistoryService documents,
         ISubscriptionQuantityChangeService quantityChange,
         ISubscriptionMemberService seats,
+        ISubscriptionPaymentMethodService paymentMethods,
         ISubscriptionContextResolver contextResolver,
         ISubscriptionAuditTrail audit,
         ISubscriptionAuditRepository auditRepository)
@@ -58,6 +60,7 @@ public sealed class SubscriptionsController : ControllerBase
         _documents = documents;
         _quantityChange = quantityChange;
         _members = seats;
+        _paymentMethods = paymentMethods;
         _contextResolver = contextResolver;
         _audit = audit;
         _auditRepository = auditRepository;
@@ -201,6 +204,31 @@ public sealed class SubscriptionsController : ControllerBase
         var correlationId = HttpContext.TraceIdentifier;
 
         var result = await _checkout.GetCurrentAsync(
+            organizationId,
+            correlationId,
+            cancellationToken);
+
+        return result.ToActionResult(correlationId);
+    }
+
+    /// <summary>The card the organization's subscription is charged to, whoever saved it.</summary>
+    /// <remarks>
+    /// Kept off <c>current</c> on purpose: anyone who may read the subscription can call that one,
+    /// while card details need the payment-method permission. <c>data</c> is null when there is no
+    /// card. Removing a card is still only for the person who saved it.
+    /// </remarks>
+    [HttpGet("current/payment-method")]
+    [ProducesResponseType(typeof(ApiResponse<StoredPaymentMethodResponse>), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProtectedEndPoint("blocks-utilities::payment-method::read")]
+    public async Task<IActionResult> GetCurrentPaymentMethod(
+        [FromQuery] string? organizationId,
+        CancellationToken cancellationToken)
+    {
+        var correlationId = HttpContext.TraceIdentifier;
+
+        var result = await _paymentMethods.GetCurrentAsync(
             organizationId,
             correlationId,
             cancellationToken);
